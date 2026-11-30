@@ -528,7 +528,7 @@ void Engine::unmake_move(Position& position) {
 }
 
 int Engine::evaluation(Position& position) {
-    return static_cast<int>(std::round(evaluation_v3(position)));
+    return static_cast<int>(std::round(evaluation_v4(position)));
 }
 
 int Engine::negamax(Position& position, int remaining_depth, int current_depth, int alpha, int beta) {
