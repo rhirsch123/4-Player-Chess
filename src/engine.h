@@ -14,6 +14,7 @@ public:
     float evaluation_v1(Position& position);
     float evaluation_v2(Position& position);
     float evaluation_v3(Position& position);
+    float evaluation_v4(Position& position);
     void make_move(Position& position, Move move, int ply);
     void unmake_move(Position& position);
 

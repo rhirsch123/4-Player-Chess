@@ -33,7 +33,7 @@ float Engine::evaluation_v1(Position& position) {
     }
     position.turn = turn; 
 
-    float w_material = 0.05; // TODO tune weights
+    float w_material = 0.005; 
     float w_legal_moves = 1.0;
 
     return w_material * (our_material - their_material) + w_legal_moves * legal_move_score;
@@ -109,7 +109,7 @@ float Engine::evaluation_v2(Position& position) {
     position.state->board[position.king_square(turn)]--; // king -> queen
     position.state->board[position.king_square((turn + 2) % 4)]--;
 
-    int k1 = position.king_square(RED), k2 = position.king_square(YELLOW);
+    int k1 = position.king_square(turn), k2 = position.king_square((turn + 2) % 4);
 
     MoveList moves;
     position.turn = turn;
@@ -128,7 +128,7 @@ float Engine::evaluation_v2(Position& position) {
     position.state->board[position.king_square((turn + 2) % 4)]++;
     position.turn = turn;
 
-    float w_material = 0.05; // TODO tune weights
+    float w_material = 0.005;
     float  w_legal_moves = 1.0;
     float w_castle = 0.5;
     float w_pawn = 0.35;
@@ -141,27 +141,10 @@ float Engine::evaluation_v2(Position& position) {
 }
 
 float Engine::evaluation_v3(Position& position) {
-    // v2 + game phase dependent scoring (gating by material)
+    // v2 + 
+    // add more specific rewards for different pieces (rook, knight)
+    // center control 
 
-    float w_material = 0.5;
-    float  w_legal_moves = 1.0;
-    float w_castle = 0.5;
-    float w_pawn = 0.35;
-    float w_king = 0.75; 
-
-    int material_threshold = 6000; 
-    int curr_material = 0;
-    for (int i = 0; i < 4; i++) {
-        curr_material += position.material(i);
-    }
-    if (curr_material < material_threshold) {
-        // update weights for the endgame
-        w_material = 1.0;
-        w_legal_moves = 0.25;
-        w_castle = 0.0;
-        w_pawn = 0.15;
-        w_king = 1.0;
-    }
 
     int turn = position.turn;
     int our_material = position.material(turn) + position.material((turn + 2) % 4);
@@ -230,30 +213,308 @@ float Engine::evaluation_v3(Position& position) {
     position.state->board[position.king_square(turn)]--; // king -> queen
     position.state->board[position.king_square((turn + 2) % 4)]--;
 
-    int k1 = position.king_square(RED), k2 = position.king_square(YELLOW);
+    int k1 = position.king_square(turn), k2 = position.king_square((turn + 2) % 4);
 
     MoveList moves;
-    position.turn = turn;
-    get_legal_moves(position, &moves);
-    for (int m = 0; m < moves.size; m++) {
-        if (moves.moves[m].from() == k1) king_safety++;
-    }
-
     position.turn = (turn + 2) % 4;
     get_legal_moves(position, &moves);
     for (int m = 0; m < moves.size; m++) {
         if (moves.moves[m].from() == k2) king_safety++;
     }
 
+    position.turn = turn;
+    get_legal_moves(position, &moves);
+    for (int m = 0; m < moves.size; m++) {
+        if (moves.moves[m].from() == k1) king_safety++;
+    }
+
     position.state->board[position.king_square(turn)]++;
     position.state->board[position.king_square((turn + 2) % 4)]++;
-    position.turn = turn;
+
+    // Knight material score adjustment - small penalty on material if no pawns left, slight bonus for knights defended by a pawn
+
+    int total_pawns = 0;
+    for (int count: pawn_count) {
+        total_pawns += count;
+    }
+
+    float knight_material_adj = 0.0;
+    for (int r = 0; r < 14; r++) {
+        for (int c = 0; c < 14; c++) {
+            if (valid_square(r,c) && get_piece_type(position.state->board[r * 14 + c]) == KNIGHT && 
+                (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+                if (total_pawns == 0) {
+                    knight_material_adj -= 100.0;
+                } else {
+                    // knight defended by a pawn
+                    int dir_r[4] = {-1, 1, -1, 1};
+                    int dir_c[4] = {-1, 1, 1, -1};
+                    for (int i = 0; i < 4; i++) {
+                        if (valid_square(r + dir_r[i], c + dir_c[i]) && get_piece_type(position.state->board[r * 14 + c]) == PAWN && 
+                            (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+                                knight_material_adj += 100.0;
+                            }
+                    }
+                }
+            }
+        }
+    }
+
+    // Bishop -> color weakness/bishop pair doesn't seem to be significant enough to include here
+    //  Bad bishop is pretty much accounted for in the mobility score
+
+    // Rook material score adjustment - small bonus as pawns disappear
+    float rook_material_adj = 0.0;
+    for (int r = 0; r < 14; r++) {
+        for (int c = 0; c < 14; c++) {
+            if (valid_square(r,c) && get_piece_type(position.state->board[r * 14 + c]) == ROOK && 
+                (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+                    rook_material_adj += ((16 - total_pawns) / 16) * (150.0);
+                }
+        }
+    }
+
+
+    // Center control - bonus for pieces occupying the center and for pieces defending the center
+
+    float center_score = 0.0;
+    int center_lim[2] = {5,8};
+    for (int r = 0; r < 14; r++) {
+        for (int c = 0; c < 14; c++) {
+            if (valid_square(r,c) && r >= center_lim[0] && r <= center_lim[1] && c >= center_lim[0] && c <= center_lim[1] && 
+                position.state->board[r * 14 + c] != 0 && (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+                    center_score++;
+            }
+        }
+    }
+
+    for (int m = 0; m < moves.size; m++) {
+        int to_square = moves.moves[m].to();
+        int to_row = to_square / 14;
+        int to_col = to_square % 14;
+        if (to_row >= center_lim[0] && to_row <= center_lim[1] && to_col >= center_lim[0] && to_col <= center_lim[1]) {
+            center_score++;
+        }
+    }
+
+
+    float w_material = 0.005;
+    float  w_legal_moves = 1.0;
+    float w_castle = 0.5;
+    float w_pawn = 0.35;
+    float w_king = 0.75; 
+    float w_center = 0.4;
 
     int res = w_material * (our_material - their_material) + w_legal_moves * legal_move_score + 
-              w_castle * castle_score - w_pawn * pawn_penalty - w_king * king_safety;
+              w_castle * castle_score - w_pawn * pawn_penalty - w_king * king_safety +
+              w_material * (knight_material_adj + rook_material_adj) + w_center * center_score;
 
     return res;
+
+}
+
+float Engine::evaluation_v4(Position& position) {
+    //v3 + game phase dependent scoring (gating by material)
+    // add bonus for king closer to the center, encouraging the king to get more involved in the endgame
+
+    float w_material = 0.005;
+    float  w_legal_moves = 1.0;
+    float w_castle = 0.5;
+    float w_pawn = 0.35;
+    float w_king = 0.75; 
+    float w_center = 0.4;
+    float w_king_center = 0.0;
+
+    int material_threshold = 6000; 
+    int curr_material = 0;
+    for (int i = 0; i < 4; i++) {
+        curr_material += position.material(i);
+    }
+    if (curr_material < material_threshold) {
+        // update weights for the endgame
+        w_material = 0.05;
+        w_legal_moves = 0.25;
+        w_castle = 0.0;
+        w_pawn = 0.15;
+        w_king = 1.0;
+        w_center = 0.3;
+        w_king_center = 0.035;
+    }
+
+    // TODO add rest of the code from v3
+
+    int turn = position.turn;
+    int our_material = position.material(turn) + position.material((turn + 2) % 4);
+    int their_material = position.material((turn + 1) % 4) + position.material((turn + 3) % 4);
+
+    int strong_diag_threshold = 9; 
+    int strong_line_threshold = 9;
+
+    int legal_move_score = 0;
+    for (int i = 0; i < 4; i++) {
+        position.turn = (turn + i) % 4;
+        MoveList legal_moves;
+        get_legal_moves(position, &legal_moves);
+        int w = (position.turn == turn || position.turn == ((turn + 2) % 4)) ? 1 : -1;
+        for (int m = 0; m < legal_moves.size; m++) {
+            int piece_type =  get_piece_type(position.state->board[legal_moves.moves[m].from()]);
+            int row_from = legal_moves.moves[m].from() / 14, col_from = legal_moves.moves[m].from() % 14;
+            int row_to = legal_moves.moves[m].to() / 14, col_to = legal_moves.moves[m].to() % 14; 
+
+            if (((std::abs(row_from - row_to) > strong_line_threshold || std::abs(col_from - col_to) > strong_line_threshold) && (piece_type == ROOK || piece_type == QUEEN)) &&
+                ((std::abs(row_from - row_to) > strong_diag_threshold || std::abs(col_from - col_to) > strong_diag_threshold) && (piece_type == BISHOP || piece_type == QUEEN))) {
+                legal_move_score += (w * 2);
+            } else {
+                legal_move_score += w;
+            }
+        }
+    }
+    position.turn = turn; 
+
+    // Castle
+    int castle_score = 0;
+    if (position.state->castle_rights & castle_by_color[turn][0]) castle_score++;
+    if (position.state->castle_rights & castle_by_color[turn][1]) castle_score++;
+    if (position.state->castle_rights & castle_by_color[(turn + 2) % 4][0]) castle_score++;
+    if (position.state->castle_rights & castle_by_color[(turn + 2) % 4][1]) castle_score++;
+
+    // Pawn Structure - Isolated pawns, double pawns
+    int pawn_count[14] = {0};
+    for (int r = 0; r < 14; r++) {
+        for (int c = 0; c < 14; c++) {
+            if (valid_square(r, c) && get_piece_type(position.state->board[r * 14 + c]) == PAWN) {
+                if (turn == RED || turn == YELLOW) pawn_count[c]++; else pawn_count[r]++;
+            }
+        }
+    }
     
+    int pawn_penalty = 0;
+    for (int r = 0; r < 14; r++) {
+        for (int c = 0; c < 14; c++) {
+            if (valid_square(r,c) && get_piece_type(position.state->board[r * 14 + c]) == PAWN && 
+                (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+                if (turn == RED || turn == YELLOW) {
+                    if (pawn_count[c - 1] == 0 && pawn_count[c + 1] == 0) pawn_penalty++;
+                    if (pawn_count[c] > 1) pawn_penalty++;
+                } else {
+                    if (pawn_count[r - 1] == 0 && pawn_count[r + 1] == 0) pawn_penalty++;
+                    if (pawn_count[r] > 1) pawn_penalty++;
+                }
+            }
+        }
+    }
+
+
+    // King Safety - Virtual Mobility
+    int king_safety = 0;
+    position.state->board[position.king_square(turn)]--; // king -> queen
+    position.state->board[position.king_square((turn + 2) % 4)]--;
+
+    int k1 = position.king_square(turn), k2 = position.king_square((turn + 2) % 4);
+
+    MoveList moves;
+    position.turn = (turn + 2) % 4;
+    get_legal_moves(position, &moves);
+    for (int m = 0; m < moves.size; m++) {
+        if (moves.moves[m].from() == k2) king_safety++;
+    }
+
+    position.turn = turn;
+    get_legal_moves(position, &moves);
+    for (int m = 0; m < moves.size; m++) {
+        if (moves.moves[m].from() == k1) king_safety++;
+    }
+
+    position.state->board[position.king_square(turn)]++;
+    position.state->board[position.king_square((turn + 2) % 4)]++;
+
+    // Knight material score adjustment - small penalty on material if no pawns left, slight bonus for knights defended by a pawn
+
+    int total_pawns = 0;
+    for (int count: pawn_count) {
+        total_pawns += count;
+    }
+
+    float knight_material_adj = 0.0;
+    for (int r = 0; r < 14; r++) {
+        for (int c = 0; c < 14; c++) {
+            if (valid_square(r,c) && get_piece_type(position.state->board[r * 14 + c]) == KNIGHT && 
+                (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+                if (total_pawns == 0) {
+                    knight_material_adj -= 100.0;
+                } else {
+                    // knight defended by a pawn
+                    int dir_r[4] = {-1, 1, -1, 1};
+                    int dir_c[4] = {-1, 1, 1, -1};
+                    for (int i = 0; i < 4; i++) {
+                        if (valid_square(r + dir_r[i], c + dir_c[i]) && get_piece_type(position.state->board[r * 14 + c]) == PAWN && 
+                            (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+                                knight_material_adj += 100.0;
+                            }
+                    }
+                }
+            }
+        }
+    }
+
+    // Bishop -> color weakness/bishop pair doesn't seem to be significant enough to include here
+    //  Bad bishop is pretty much accounted for in the mobility score
+
+    // Rook material score adjustment - small bonus as pawns disappear
+    float rook_material_adj = 0.0;
+    for (int r = 0; r < 14; r++) {
+        for (int c = 0; c < 14; c++) {
+            if (valid_square(r,c) && get_piece_type(position.state->board[r * 14 + c]) == ROOK && 
+                (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+                    rook_material_adj += ((16 - total_pawns) / 16) * (150.0);
+                }
+        }
+    }
+
+
+    // Center control - bonus for pieces occupying the center and for pieces defending the center
+
+    float center_score = 0.0;
+    int center_lim[2] = {5,8};
+    for (int r = 0; r < 14; r++) {
+        for (int c = 0; c < 14; c++) {
+            if (valid_square(r,c) && r >= center_lim[0] && r <= center_lim[1] && c >= center_lim[0] && c <= center_lim[1] && 
+                position.state->board[r * 14 + c] != 0 && (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+                    center_score++;
+            }
+        }
+    }
+
+    for (int m = 0; m < moves.size; m++) {
+        int to_square = moves.moves[m].to();
+        int to_row = to_square / 14;
+        int to_col = to_square % 14;
+        if (to_row >= center_lim[0] && to_row <= center_lim[1] && to_col >= center_lim[0] && to_col <= center_lim[1]) {
+            center_score++;
+        }
+    }
+
+    // King center distance penalty - encourage king to get active during the endgame due to king safety being less important
+    float king_center_dist = 0.0;
+    center_lim[0] = 6;
+    center_lim[1] = 7;
+    for (int r = 6; r < 8; r++) {
+        for (int c = 6; c < 8; c++) {
+            int k_r = k1 / 14, k_c = k1 % 14;
+            king_center_dist += (std::abs(r - k_r) + std::abs(c - k_c));
+            k_r = k2 / 14, k_c = k2 % 14;
+            king_center_dist += (std::abs(r - k_r) + std::abs(c - k_c));
+        }
+    }
+    king_center_dist /= 4.0;
+
+
+    int res = w_material * (our_material - their_material) + w_legal_moves * legal_move_score + 
+              w_castle * castle_score - w_pawn * pawn_penalty - w_king * king_safety +
+              w_material * (knight_material_adj + rook_material_adj) + w_center * center_score - w_king_center * king_center_dist;
+
+    return res;
+
 }
 
 void Engine::make_move(Position& position, Move move, int ply) {
