@@ -510,9 +510,9 @@ float Engine::evaluation_v4(Position& position) {
     king_center_dist /= 4.0;
 
 
-    int res = w_material * (our_material - their_material) + w_legal_moves * legal_move_score + 
-              w_castle * castle_score - w_pawn * pawn_penalty - w_king * king_safety +
-              w_material * (knight_material_adj + rook_material_adj) + w_center * center_score - w_king_center * king_center_dist;
+    float res = w_material * (our_material - their_material) + w_legal_moves * legal_move_score + 
+                w_castle * castle_score - w_pawn * pawn_penalty - w_king * king_safety +
+                w_material * (knight_material_adj + rook_material_adj) + w_center * center_score - w_king_center * king_center_dist;
 
     return res;
 
@@ -527,11 +527,11 @@ void Engine::unmake_move(Position& position) {
     position.pop();
 }
 
-int Engine::evaluation(Position& position) {
-    return static_cast<int>(std::round(evaluation_v4(position)));
+float Engine::evaluation(Position& position) {
+    return evaluation_v4(position);
 }
 
-int Engine::negamax(Position& position, int remaining_depth, int current_depth, int alpha, int beta) {
+float Engine::negamax(Position& position, int remaining_depth, int current_depth, float alpha, float beta) {
     if (stop_search ||
         (node_limit > 0 && total_nodes >= node_limit) ||
         (search_deadline.time_since_epoch().count() > 0 &&
@@ -549,18 +549,18 @@ int Engine::negamax(Position& position, int remaining_depth, int current_depth, 
         return in_check ? -MATE_SCORE + current_depth : 0;
     }
 
-    int static_eval = evaluation(position);
+    float static_eval = evaluation(position);
 
     if (remaining_depth == 0) {
         return static_eval;
     }
 
-    int best_score = -INF;
+    float best_score = -INF;
     Move best_move = moves.moves[0];
 
     for (Move move : moves) {
         make_move(position, move, current_depth);
-        int score = -negamax(position, remaining_depth - 1, current_depth + 1, -beta, -alpha);
+        float score = -negamax(position, remaining_depth - 1, current_depth + 1, -beta, -alpha);
         unmake_move(position);
 
         if (stop_search) {
@@ -619,7 +619,7 @@ Move Engine::get_move(Position& position, SearchInfo info) {
 
     int completed_depth = 0;
     for (int depth = 1; depth <= max_depth; depth++) {
-        int score = negamax(position, depth, 0, -INF, INF);
+        float score = negamax(position, depth, 0, -INF, INF);
         if (stop_search) {
             break;
         }
@@ -627,13 +627,13 @@ Move Engine::get_move(Position& position, SearchInfo info) {
         completed_depth = depth;
 
         std::cout << "info depth " << depth << " score ";
-        constexpr int mate_threshold = MATE_SCORE - MAX_DEPTH;
+        constexpr float mate_threshold = static_cast<float>(MATE_SCORE - MAX_DEPTH);
         if (score >= mate_threshold) {
-            std::cout << "mate " << (MATE_SCORE - score + 1) / 2;
+            std::cout << "mate " << (MATE_SCORE - static_cast<int>(std::lround(score)) + 1) / 2;
         } else if (score <= -mate_threshold) {
-            std::cout << "mate " << -(MATE_SCORE + score) / 2;
+            std::cout << "mate " << -(MATE_SCORE + static_cast<int>(std::lround(score))) / 2;
         } else {
-            std::cout << "cp " << score;
+            std::cout << "cp " << std::lround(score);
         }
         std::cout << " nodes " << total_nodes << std::endl;
     }

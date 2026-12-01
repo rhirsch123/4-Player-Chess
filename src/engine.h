@@ -15,11 +15,11 @@ public:
     float evaluation_v2(Position& position);
     float evaluation_v3(Position& position);
     float evaluation_v4(Position& position);
-    int evaluation(Position& position);
+    float evaluation(Position& position);
     void make_move(Position& position, Move move, int ply);
     void unmake_move(Position& position);
 
-    int negamax(Position& position, int remaining_depth, int current_depth, int alpha, int beta);
+    float negamax(Position& position, int remaining_depth, int current_depth, float alpha, float beta);
     Move get_move(Position& position, SearchInfo info = SearchInfo());
 
     int total_nodes = 0;
