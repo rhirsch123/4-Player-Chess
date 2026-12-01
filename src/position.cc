@@ -1,6 +1,9 @@
 #include "position.h"
 
 void Position::set_fen(std::string fen) {
+    fen.erase(fen.find_last_not_of(" \t\r\n") + 1);
+    fen.erase(0, fen.find_first_not_of(" \t\r\n"));
+
     if (fen.empty() || fen == "startpos") {
         fen =
             "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-"

@@ -74,6 +74,10 @@ public:
     }
 
     std::string to_uci() const {
+        if (!(*this)) {
+            return "0000";
+        }
+
         std::string uci_move =
             std::string(1, 'a' + from_col()) +
             std::to_string(14 - from_row()) +

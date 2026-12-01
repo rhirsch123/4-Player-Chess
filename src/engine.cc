@@ -1,6 +1,7 @@
 #include "engine.h"
 #include <cmath>
 #include <algorithm>
+#include <iostream>
 
 Engine::Engine() {
     init();
@@ -540,15 +541,19 @@ int Engine::negamax(Position& position, int remaining_depth, int current_depth, 
         return 0;
     }
 
-    if (remaining_depth == 0) {
-        return evaluation(position);
-    }
+    bool in_check = position.in_check(position.turn);
 
     MoveList moves;
     get_legal_moves(position, &moves);
 
     if (moves.size == 0) {
-        return evaluation(position);
+        return in_check ? -MATE_SCORE + current_depth : 0;
+    }
+
+    int static_eval = evaluation(position);
+
+    if (remaining_depth == 0) {
+        return static_eval;
     }
 
     int best_score = -INF;
@@ -558,6 +563,10 @@ int Engine::negamax(Position& position, int remaining_depth, int current_depth, 
         make_move(position, move, current_depth);
         int score = -negamax(position, remaining_depth - 1, current_depth + 1, -beta, -alpha);
         unmake_move(position);
+
+        if (stop_search) {
+            return 0;
+        }
 
         if (score > best_score) {
             best_score = score;
@@ -582,6 +591,9 @@ Move Engine::get_move(Position& position, SearchInfo info) {
     get_legal_moves(position, &moves);
 
     if (moves.size == 0) {
+        std::cout << "info depth 0 score "
+                  << (position.in_check(position.turn) ? "mate 0" : "cp 0")
+                  << " nodes 0" << std::endl;
         return Move();
     }
 
@@ -606,12 +618,25 @@ Move Engine::get_move(Position& position, SearchInfo info) {
     }
     max_depth = std::max(1, std::min(max_depth, MAX_DEPTH));
 
+    int completed_depth = 0;
     for (int depth = 1; depth <= max_depth; depth++) {
-        negamax(position, depth, 0, -INF, INF);
+        int score = negamax(position, depth, 0, -INF, INF);
         if (stop_search) {
             break;
         }
         completed_move = principal_move;
+        completed_depth = depth;
+
+        std::cout << "info depth " << depth << " score ";
+        constexpr int mate_threshold = MATE_SCORE - MAX_DEPTH;
+        if (score >= mate_threshold) {
+            std::cout << "mate " << (MATE_SCORE - score + 1) / 2;
+        } else if (score <= -mate_threshold) {
+            std::cout << "mate " << -(MATE_SCORE + score) / 2;
+        } else {
+            std::cout << "cp " << score;
+        }
+        std::cout << " nodes " << total_nodes << std::endl;
     }
 
     return completed_move;
