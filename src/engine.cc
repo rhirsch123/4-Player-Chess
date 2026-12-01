@@ -132,9 +132,9 @@ float Engine::evaluation_v2(Position& position) {
 
     float w_material = 0.005;
     float  w_legal_moves = 1.0;
-    float w_castle = 0.5;
-    float w_pawn = 0.35;
-    float w_king = 0.75; 
+    float w_castle = 2.5;
+    float w_pawn = 0.75;
+    float w_king = 2.0; 
 
     int res = w_material * (our_material - their_material) + w_legal_moves * legal_move_score + 
               w_castle * castle_score - w_pawn * pawn_penalty - w_king * king_safety;
@@ -302,10 +302,10 @@ float Engine::evaluation_v3(Position& position) {
 
     float w_material = 0.005;
     float  w_legal_moves = 1.0;
-    float w_castle = 0.5;
-    float w_pawn = 0.35;
-    float w_king = 0.75; 
-    float w_center = 0.4;
+    float w_castle = 2.5;
+    float w_pawn = 0.75;
+    float w_king = 2.0; 
+    float w_center = 0.75;
 
     int res = w_material * (our_material - their_material) + w_legal_moves * legal_move_score + 
               w_castle * castle_score - w_pawn * pawn_penalty - w_king * king_safety +
@@ -321,10 +321,10 @@ float Engine::evaluation_v4(Position& position) {
 
     float w_material = 0.005;
     float  w_legal_moves = 1.0;
-    float w_castle = 0.5;
-    float w_pawn = 0.35;
-    float w_king = 0.75; 
-    float w_center = 0.4;
+    float w_castle = 2.5;
+    float w_pawn = 0.75;
+    float w_king = 2.0; 
+    float w_center = 0.75;
     float w_king_center = 0.0;
 
     int material_threshold = 6000; 
@@ -335,15 +335,14 @@ float Engine::evaluation_v4(Position& position) {
     if (curr_material < material_threshold) {
         // update weights for the endgame
         w_material = 0.05;
-        w_legal_moves = 0.25;
+        w_legal_moves = 0.5;
         w_castle = 0.0;
-        w_pawn = 0.15;
-        w_king = 1.0;
-        w_center = 0.3;
-        w_king_center = 0.035;
+        w_pawn = 0.5;
+        w_king = 2.0;
+        w_center = 0.75;
+        w_king_center = 0.25;
     }
 
-    // TODO add rest of the code from v3
 
     int turn = position.turn;
     int our_material = position.material(turn) + position.material((turn + 2) % 4);
