@@ -1,5 +1,7 @@
+import re
 import tkinter as tk
 from tkinter import messagebox
+from tkinter import simpledialog
 from tkinter import ttk
 from typing import Dict, Optional, Tuple
 
@@ -113,6 +115,36 @@ def uci_to_square(move_part: str) -> Optional[Square]:
     if valid_square(row, col):
         return (row, col)
     return None
+
+
+def parse_uci_move(move: str) -> Optional[Tuple[Square, Square, str]]:
+    match = re.fullmatch(r"([a-n])(1[0-4]|[1-9])([a-n])(1[0-4]|[1-9])([nbrq]?)", move.lower())
+    if not match:
+        return None
+
+    source = uci_to_square(match.group(1) + match.group(2))
+    destination = uci_to_square(match.group(3) + match.group(4))
+    if source is None or destination is None:
+        return None
+    return source, destination, match.group(5)
+
+
+def legal_destinations_for(source: Square, moves: set[str]) -> set[Square]:
+    return {
+        parsed[1]
+        for move in moves
+        if (parsed := parse_uci_move(move)) is not None and parsed[0] == source
+    }
+
+
+def legal_moves_between(source: Square, destination: Square, moves: set[str]) -> list[str]:
+    return [
+        move
+        for move in moves
+        if (parsed := parse_uci_move(move)) is not None
+        and parsed[0] == source
+        and parsed[1] == destination
+    ]
 
 
 class ChessGui:
@@ -311,54 +343,81 @@ class ChessGui:
                     self.draw_board()
                     return
 
-            self.selected = square
-            if piece:
-                color_name = {"r": "Red", "b": "Blue", "y": "Yellow", "g": "Green"}[piece[0]]
-                source = square_to_uci(row, col)
-                destinations = sorted({
-                    move[2:4] for move in self.legal_moves
-                    if len(move) >= 4 and move[:2] == source
-                })
-                self.highlighted_destinations = {
-                    uci_to_square(destination)
-                    for destination in destinations
-                    if uci_to_square(destination) is not None
-                }
-                destination_text = (
-                    "%d legal destination(s)." % len(destinations)
-                    if destinations else "No legal destinations."
-                )
-                self.status_var.set(
-                    "Selected %s at %s. %s"
-                    % (color_name + " " + piece[1], source, destination_text)
-                )
-            else:
-                self.status_var.set("Selected empty square %s." % square_to_uci(row, col))
+            self.select_square(square)
         else:
-            source_piece = self.board.get(self.selected)
-            if source_piece:
-                destination = square_to_uci(row, col)
-                source = square_to_uci(*self.selected)
-                self.apply_local_move(source + destination)
+            if square == self.selected:
+                self.selected = None
+                self.highlighted_destinations.clear()
+                self.status_var.set("Selection cleared.")
+            elif piece and piece[0] == {"R": "r", "B": "b", "Y": "y", "G": "g"}[self.current_turn]:
+                self.select_square(square)
             else:
-                self.status_var.set("Selected square contains no piece.")
-            self.selected = None
+                candidate_moves = legal_moves_between(self.selected, square, self.legal_moves)
+                if not candidate_moves:
+                    self.status_var.set("That is not a legal destination.")
+                else:
+                    move = candidate_moves[0]
+                    promotion_moves = [
+                        candidate for candidate in candidate_moves
+                        if candidate[-1:] in {"n", "b", "r", "q"}
+                    ]
+                    if promotion_moves:
+                        choice = simpledialog.askstring(
+                            "Promote pawn",
+                            "Choose promotion: queen (q), rook (r), bishop (b), or knight (n).",
+                            parent=self.root,
+                            initialvalue="q",
+                        )
+                        if choice is None:
+                            self.draw_board()
+                            return
+                        move = (
+                            square_to_uci(*self.selected)
+                            + square_to_uci(row, col)
+                            + choice.strip().lower()
+                        )
+                        if move not in promotion_moves:
+                            messagebox.showerror(
+                                "Invalid promotion",
+                                "Choose q, r, b, or n.",
+                            )
+                            self.draw_board()
+                            return
+                    self.apply_local_move(move)
+                    self.selected = None
+                    self.highlighted_destinations.clear()
         self.draw_board()
+
+    def select_square(self, square: Square) -> None:
+        self.selected = square
+        piece = self.board.get(square)
+        if not piece:
+            self.highlighted_destinations.clear()
+            self.status_var.set("Selected empty square %s." % square_to_uci(*square))
+            return
+
+        color_name = {"r": "Red", "b": "Blue", "y": "Yellow", "g": "Green"}[piece[0]]
+        destinations = legal_destinations_for(square, self.legal_moves)
+        self.highlighted_destinations = destinations
+        destination_text = (
+            "%d legal destination(s)." % len(destinations)
+            if destinations else "No legal destinations."
+        )
+        self.status_var.set(
+            "Selected %s at %s. %s"
+            % (color_name + " " + piece[1], square_to_uci(*square), destination_text)
+        )
 
     def apply_move_entry(self) -> None:
         move_text = self.move_entry.get().strip().lower()
         self.apply_local_move(move_text)
 
     def apply_local_move(self, move_text: str) -> None:
-        if len(move_text) < 4:
-            messagebox.showerror("Invalid move", "Enter a UCI move such as d13d12.")
+        parsed_move = parse_uci_move(move_text)
+        if parsed_move is None:
+            messagebox.showerror("Invalid move", "Enter a valid UCI move such as g13g12.")
             return
-
-        source = uci_to_square(move_text[:2])
-        destination = uci_to_square(move_text[2:4])
-        if source is None or destination is None:
-            messagebox.showerror("Invalid move", "The move must use valid board coordinates.")
-            return
+        source, destination, promotion = parsed_move
 
         piece = self.board.get(source)
         if not piece:
@@ -390,8 +449,8 @@ class ChessGui:
                 messagebox.showerror("Engine error", str(exc))
                 return
 
-        if len(move_text) == 5:
-            promotion = move_text[4].upper()
+        if promotion:
+            promotion = promotion.upper()
             promotion_types = {"N": "N", "B": "B", "R": "R", "Q": "Q"}
             if promotion not in promotion_types:
                 messagebox.showerror("Invalid move", "Promotion must be n, b, r, or q.")
@@ -400,8 +459,44 @@ class ChessGui:
         else:
             moved_piece = piece
 
+        rook_move: Optional[Tuple[Square, Square, str]] = None
+        if piece[1] == "K":
+            castle_step = {
+                "r": (0, 1),
+                "b": (-1, 0),
+                "y": (0, -1),
+                "g": (1, 0),
+            }[piece[0]]
+            delta = (destination[0] - source[0], destination[1] - source[1])
+            if delta == (2 * castle_step[0], 2 * castle_step[1]):
+                direction = castle_step
+                rook_distance = 3
+            elif delta == (-2 * castle_step[0], -2 * castle_step[1]):
+                direction = (-castle_step[0], -castle_step[1])
+                rook_distance = 4
+            else:
+                direction = None
+                rook_distance = 0
+
+            if direction:
+                rook_source = (
+                    source[0] + rook_distance * direction[0],
+                    source[1] + rook_distance * direction[1],
+                )
+                rook_destination = (
+                    source[0] + direction[0],
+                    source[1] + direction[1],
+                )
+                rook_piece = self.board.get(rook_source)
+                if rook_piece and rook_piece[0] == piece[0] and rook_piece[1] == "R":
+                    rook_move = (rook_source, rook_destination, rook_piece)
+
         del self.board[source]
         self.board[destination] = moved_piece
+        if rook_move:
+            rook_source, rook_destination, rook_piece = rook_move
+            del self.board[rook_source]
+            self.board[rook_destination] = rook_piece
 
         self.move_history.append(move_text)
         self.status_var.set("Applied local move %s." % move_text)
