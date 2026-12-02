@@ -1,5 +1,6 @@
 #include "movegen.h"
 
+static constexpr int king_home[4] = {189, 84, 6, 111};
 
 inline void add_legal_move(Position& position, MoveList* move_list, int from, int to, int promotion = 0) {
     Move move(from, to, promotion);
@@ -113,13 +114,18 @@ void get_legal_moves(Position& position, MoveList* move_list) {
         }
         
         // castle
-        if (piece_type == KING && !position.in_check(turn)) {
+        if (piece_type == KING && from == king_home[turn] && !position.in_check(turn)) {
             for (int side = 0; side < 2; side++) {
                 if (!(position.state->castle_rights & castle_by_color[turn][side])) {
                     continue;
                 }
 
                 int direction = side == 0 ? castle_step[turn] : -castle_step[turn];
+                int rook_square = from + (side == 0 ? 3 : -4) * castle_step[turn];
+                int rook = position.piece_on(rook_square);
+                if (rook != turn * 6 + ROOK + 1) {
+                    continue;
+                }
 
                 bool clear = true;
                 for (int i = 1; i < (side == 0 ? 3 : 4); i++) {

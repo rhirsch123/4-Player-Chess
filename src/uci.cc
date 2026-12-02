@@ -70,6 +70,36 @@ static std::string board_to_fen4(Position& position) {
     return fen;
 }
 
+static bool is_valid_uci_move(const std::string& move) {
+    size_t index = 0;
+    auto parse_square = [&]() {
+        if (index >= move.size() || move[index] < 'a' || move[index] > 'n') {
+            return false;
+        }
+        int col = move[index++] - 'a';
+        int rank = 0;
+        int digits = 0;
+        while (index < move.size() && move[index] >= '0' && move[index] <= '9') {
+            if (digits == 2 || (digits == 0 && move[index] == '0')) {
+                return false;
+            }
+            rank = rank * 10 + (move[index++] - '0');
+            digits++;
+        }
+        return digits > 0 && rank >= 1 && rank <= 14 && valid_square(14 - rank, col);
+    };
+
+    if (!parse_square() || !parse_square()) {
+        return false;
+    }
+    if (index < move.size() &&
+        (move[index] == 'n' || move[index] == 'b' ||
+         move[index] == 'r' || move[index] == 'q')) {
+        index++;
+    }
+    return index == move.size();
+}
+
 int main(int argc, char* argv[]) {
     Position position;
     Engine engine;
@@ -127,6 +157,26 @@ int main(int argc, char* argv[]) {
                 case YELLOW: printf("Y\n"); break;
                 case GREEN: printf("G\n"); break;
             }
+            fflush(stdout);
+        } else if (line == "playmove" || line.rfind("playmove ", 0) == 0) {
+            std::istringstream iss(line);
+            std::string command, move_text, extra;
+            iss >> command >> move_text;
+
+            bool accepted = false;
+            if (!move_text.empty() && !(iss >> extra) && is_valid_uci_move(move_text)) {
+                Move requested(move_text);
+                MoveList moves;
+                get_legal_moves(position, &moves);
+                for (Move move : moves) {
+                    if (move == requested) {
+                        position.make_move(move);
+                        accepted = true;
+                        break;
+                    }
+                }
+            }
+            printf(accepted ? "accepted\n" : "rejected\n");
             fflush(stdout);
         } else if (line.rfind("position", 0) == 0) {
             std::string fen = "";

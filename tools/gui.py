@@ -166,6 +166,61 @@ def game_status_message(status: str, turn_code: str) -> Optional[str]:
     return None
 
 
+def apply_move_to_board(board: Board, move_text: str) -> Board:
+    parsed_move = parse_uci_move(move_text)
+    if parsed_move is None:
+        raise ValueError("Invalid UCI move: " + move_text)
+    source, destination, promotion = parsed_move
+
+    piece = board.get(source)
+    if not piece:
+        raise ValueError("The source square is empty.")
+
+    updated_board = board.copy()
+    moved_piece = piece[0] + promotion.upper() if promotion else piece
+    rook_move: Optional[Tuple[Square, Square, str]] = None
+
+    if piece[1] == "K":
+        castle_step = {
+            "r": (0, 1),
+            "b": (-1, 0),
+            "y": (0, -1),
+            "g": (1, 0),
+        }[piece[0]]
+        delta = (destination[0] - source[0], destination[1] - source[1])
+        if delta == (2 * castle_step[0], 2 * castle_step[1]):
+            direction = castle_step
+            rook_distance = 3
+        elif delta == (-2 * castle_step[0], -2 * castle_step[1]):
+            direction = (-castle_step[0], -castle_step[1])
+            rook_distance = 4
+        else:
+            direction = None
+            rook_distance = 0
+
+        if direction:
+            rook_source = (
+                source[0] + rook_distance * direction[0],
+                source[1] + rook_distance * direction[1],
+            )
+            rook_destination = (
+                source[0] + direction[0],
+                source[1] + direction[1],
+            )
+            rook_piece = board.get(rook_source)
+            if not rook_piece or rook_piece != piece[0] + "R":
+                raise ValueError("Castling move is missing its rook.")
+            rook_move = (rook_source, rook_destination, rook_piece)
+
+    del updated_board[source]
+    updated_board[destination] = moved_piece
+    if rook_move:
+        rook_source, rook_destination, rook_piece = rook_move
+        del updated_board[rook_source]
+        updated_board[rook_destination] = rook_piece
+    return updated_board
+
+
 class ChessGui:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
@@ -452,7 +507,7 @@ class ChessGui:
         if parsed_move is None:
             messagebox.showerror("Invalid move", "Enter a valid UCI move such as g13g12.")
             return
-        source, destination, promotion = parsed_move
+        source, _, _ = parsed_move
 
         piece = self.board.get(source)
         if not piece:
@@ -469,70 +524,25 @@ class ChessGui:
             self.draw_board()
             return
 
-        if self.engine.process and self.engine.process.poll() is None:
-            try:
-                if move_text not in self.legal_moves:
-                    messagebox.showerror(
-                        "Illegal move",
-                        "%s is not legal in the current position." % move_text,
-                    )
-                    self.status_var.set("Rejected illegal move %s." % move_text)
-                    self.selected = None
-                    self.draw_board()
-                    return
-            except EngineClientError as exc:
-                messagebox.showerror("Engine error", str(exc))
-                return
-
-        if promotion:
-            promotion = promotion.upper()
-            promotion_types = {"N": "N", "B": "B", "R": "R", "Q": "Q"}
-            if promotion not in promotion_types:
-                messagebox.showerror("Invalid move", "Promotion must be n, b, r, or q.")
-                return
-            moved_piece = piece[0] + promotion_types[promotion]
-        else:
-            moved_piece = piece
-
-        rook_move: Optional[Tuple[Square, Square, str]] = None
-        if piece[1] == "K":
-            castle_step = {
-                "r": (0, 1),
-                "b": (-1, 0),
-                "y": (0, -1),
-                "g": (1, 0),
-            }[piece[0]]
-            delta = (destination[0] - source[0], destination[1] - source[1])
-            if delta == (2 * castle_step[0], 2 * castle_step[1]):
-                direction = castle_step
-                rook_distance = 3
-            elif delta == (-2 * castle_step[0], -2 * castle_step[1]):
-                direction = (-castle_step[0], -castle_step[1])
-                rook_distance = 4
-            else:
-                direction = None
-                rook_distance = 0
-
-            if direction:
-                rook_source = (
-                    source[0] + rook_distance * direction[0],
-                    source[1] + rook_distance * direction[1],
+        try:
+            updated_board = apply_move_to_board(self.board, move_text)
+            self.engine.set_position(fen=self.base_fen, moves=self.move_history)
+            if not self.engine.play_move(move_text):
+                messagebox.showerror(
+                    "Illegal move",
+                    "%s was rejected by the engine." % move_text,
                 )
-                rook_destination = (
-                    source[0] + direction[0],
-                    source[1] + direction[1],
-                )
-                rook_piece = self.board.get(rook_source)
-                if rook_piece and rook_piece[0] == piece[0] and rook_piece[1] == "R":
-                    rook_move = (rook_source, rook_destination, rook_piece)
+                self.status_var.set("Engine rejected %s; the board was not changed." % move_text)
+                self.selected = None
+                self.highlighted_destinations.clear()
+                self.legal_moves = set(self.engine.legal_moves())
+                self.draw_board()
+                return
+        except (EngineClientError, ValueError) as exc:
+            messagebox.showerror("Move error", str(exc))
+            return
 
-        del self.board[source]
-        self.board[destination] = moved_piece
-        if rook_move:
-            rook_source, rook_destination, rook_piece = rook_move
-            del self.board[rook_source]
-            self.board[rook_destination] = rook_piece
-
+        self.board = updated_board
         self.move_history.append(move_text)
         self.status_var.set("Applied local move %s." % move_text)
         self.move_entry.delete(0, "end")

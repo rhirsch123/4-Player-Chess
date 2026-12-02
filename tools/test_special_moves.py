@@ -1,9 +1,14 @@
 import unittest
+from unittest.mock import patch
 
 try:
+    from . import gui as gui_module
     from .engine_client import EngineClient
+    from .gui import ChessGui, parse_fen4, square_to_uci
 except ImportError:
+    import gui as gui_module
     from engine_client import EngineClient
+    from gui import ChessGui, parse_fen4, square_to_uci
 
 
 def build_fen(turn, kingside_rights, queenside_rights, pieces):
@@ -33,45 +38,266 @@ def build_fen(turn, kingside_rights, queenside_rights, pieces):
     )
 
 
-class SpecialMoveGenerationTest(unittest.TestCase):
+PLAYERS = (
+    ("R", "r", (13, 7), (0, 1), ((4, 6), (3, 6), (3, 7))),
+    ("B", "b", (6, 0), (-1, 0), ((6, 9), (6, 10), (5, 10))),
+    ("Y", "y", (0, 6), (0, -1), ((9, 6), (10, 6), (10, 7))),
+    ("G", "g", (7, 13), (1, 0), ((6, 4), (6, 3), (5, 3))),
+)
+
+PROMOTIONS = {"n": "N", "b": "B", "r": "R", "q": "Q"}
+
+CAPTURE_KNIGHT_SOURCES = {
+    "R": ((11, 9), (11, 4)),
+    "B": ((5, 1), (8, 1)),
+    "Y": ((1, 5), (1, 8)),
+    "G": ((8, 12), (5, 12)),
+}
+
+
+class _TestValue:
+    def set(self, value):
+        self.value = value
+
+
+class _TestWidget:
+    def configure(self, **kwargs):
+        pass
+
+    def delete(self, *args):
+        pass
+
+
+class SpecialMoveIntegrationTest(unittest.TestCase):
     def setUp(self):
         self.engine = EngineClient.find_default()
         self.engine.start()
         self.addCleanup(self.engine.close)
 
-    def test_red_castling_moves_are_generated(self):
-        pieces = {
-            (13, 7): "rK",
-            (13, 3): "rR",
-            (13, 10): "rR",
-            (6, 0): "bK",
-            (0, 6): "yK",
-            (7, 13): "gK",
+    def kings(self):
+        return {
+            home: color + "K"
+            for _, color, home, _, _ in PLAYERS
         }
-        fen = build_fen("R", "1,0,0,0", "1,0,0,0", pieces)
 
+    def make_gui_harness(self, fen):
         self.engine.set_position(fen=fen)
-        moves = self.engine.legal_moves()
+        gui = ChessGui.__new__(ChessGui)
+        gui.board = parse_fen4(fen)
+        gui.selected = None
+        gui.highlighted_destinations = set()
+        gui.move_history = []
+        gui.legal_moves = set(self.engine.legal_moves())
+        gui.base_fen = fen
+        gui.current_turn = fen.split("-", 1)[0]
+        gui.game_over = False
+        gui.engine = self.engine
+        gui.status_var = _TestValue()
+        gui.turn_label = _TestWidget()
+        gui.move_entry = _TestWidget()
+        gui.draw_board = lambda: None
+        return gui
 
-        self.assertIn("h1j1", moves)
-        self.assertIn("h1f1", moves)
+    def castle_position(self, player_index):
+        code, color, king, step, _ = PLAYERS[player_index]
+        pieces = self.kings()
+        pieces[(king[0] + 3 * step[0], king[1] + 3 * step[1])] = color + "R"
+        pieces[(king[0] - 4 * step[0], king[1] - 4 * step[1])] = color + "R"
+        kingside = ["0"] * 4
+        queenside = ["0"] * 4
+        kingside[player_index] = "1"
+        queenside[player_index] = "1"
+        return build_fen(code, ",".join(kingside), ",".join(queenside), pieces)
 
-    def test_red_pawn_promotion_choices_are_generated(self):
-        pieces = {
-            (13, 7): "rK",
-            (6, 0): "bK",
-            (0, 6): "yK",
-            (7, 13): "gK",
-            (4, 0): "rP",
+    def castle_move(self, player_index, side):
+        _, _, king, step, _ = PLAYERS[player_index]
+        direction = step if side == 0 else (-step[0], -step[1])
+        destination = (king[0] + 2 * direction[0], king[1] + 2 * direction[1])
+        return square_to_uci(*king) + square_to_uci(*destination), destination, direction
+
+    def test_castling_both_directions_for_every_color(self):
+        for player_index, (code, color, king, step, _) in enumerate(PLAYERS):
+            for side in (0, 1):
+                with self.subTest(color=code, side=side):
+                    fen = self.castle_position(player_index)
+                    move, king_destination, direction = self.castle_move(player_index, side)
+                    rook_distance = 3 if side == 0 else 4
+                    rook_source = (
+                        king[0] + rook_distance * direction[0],
+                        king[1] + rook_distance * direction[1],
+                    )
+                    rook_destination = (
+                        king[0] + direction[0],
+                        king[1] + direction[1],
+                    )
+                    gui = self.make_gui_harness(fen)
+
+                    self.assertIn(move, gui.legal_moves)
+                    gui.apply_local_move(move)
+                    engine_board = parse_fen4(self.engine.get_fen())
+
+                    self.assertEqual(gui.board, engine_board)
+                    self.assertEqual(gui.board[king_destination], color + "K")
+                    self.assertEqual(gui.board[rook_destination], color + "R")
+                    self.assertNotIn(king, gui.board)
+                    self.assertNotIn(rook_source, gui.board)
+                    self.assertEqual(gui.current_turn, PLAYERS[(player_index + 1) % 4][0])
+
+    def test_castling_requires_the_rook_for_every_color_and_side(self):
+        for player_index, (code, color, king, step, _) in enumerate(PLAYERS):
+            for side in (0, 1):
+                with self.subTest(color=code, side=side):
+                    fen = self.castle_position(player_index)
+                    fields = fen.split("-")
+                    pieces = parse_fen4(fen)
+                    rook_distance = 3 if side == 0 else 4
+                    missing_rook = (
+                        king[0] + (rook_distance if side == 0 else -rook_distance) * step[0],
+                        king[1] + (rook_distance if side == 0 else -rook_distance) * step[1],
+                    )
+                    del pieces[missing_rook]
+                    fen = build_fen(
+                        code, fields[2], fields[3], pieces
+                    )
+                    missing_move, _, _ = self.castle_move(player_index, side)
+                    other_move, _, _ = self.castle_move(player_index, 1 - side)
+
+                    self.engine.set_position(fen=fen)
+                    legal_moves = self.engine.legal_moves()
+
+                    self.assertNotIn(missing_move, legal_moves)
+                    self.assertIn(other_move, legal_moves)
+
+    def test_castling_is_not_generated_while_the_king_is_in_check(self):
+        checking_rooks = {
+            "R": ("bR", (10, 7)),
+            "B": ("rR", (6, 4)),
+            "Y": ("bR", (3, 6)),
+            "G": ("yR", (7, 9)),
         }
-        fen = build_fen("R", "0,0,0,0", "0,0,0,0", pieces)
+        for player_index, (code, _, _, _, _) in enumerate(PLAYERS):
+            with self.subTest(color=code):
+                fen = self.castle_position(player_index)
+                fields = fen.split("-")
+                pieces = parse_fen4(fen)
+                attacker, square = checking_rooks[code]
+                pieces[square] = attacker
+                fen = build_fen(code, fields[2], fields[3], pieces)
+                castle_moves = {
+                    self.castle_move(player_index, side)[0]
+                    for side in (0, 1)
+                }
 
-        self.engine.set_position(fen=fen)
-        moves = self.engine.legal_moves()
+                self.engine.set_position(fen=fen)
 
-        self.assertTrue(
-            {"a10a11n", "a10a11b", "a10a11r", "a10a11q"}.issubset(moves)
-        )
+                self.assertTrue(castle_moves.isdisjoint(self.engine.legal_moves()))
+
+    def test_castling_is_not_generated_through_check(self):
+        for side, attacker_square, forbidden_move, allowed_move in (
+            (0, (11, 10), "h1j1", "h1f1"),
+            (1, (11, 4), "h1f1", "h1j1"),
+        ):
+            with self.subTest(side=side):
+                fen = self.castle_position(0)
+                fields = fen.split("-")
+                pieces = parse_fen4(fen)
+                pieces[attacker_square] = "bB"
+                fen = build_fen("R", fields[2], fields[3], pieces)
+
+                self.engine.set_position(fen=fen)
+                legal_moves = self.engine.legal_moves()
+
+                self.assertNotIn(forbidden_move, legal_moves)
+                self.assertIn(allowed_move, legal_moves)
+
+    def test_all_promotions_and_capture_promotions_for_every_color(self):
+        for player_index, (code, color, _, _, promotion_squares) in enumerate(PLAYERS):
+            source, quiet_destination, capture_square = promotion_squares
+            enemy_color = PLAYERS[(player_index + 1) % 4][1]
+            for is_capture in (False, True):
+                for suffix, promoted_type in PROMOTIONS.items():
+                    with self.subTest(color=code, capture=is_capture, promotion=suffix):
+                        pieces = self.kings()
+                        pieces[source] = color + "P"
+                        if is_capture:
+                            pieces[capture_square] = enemy_color + "N"
+                            destination = capture_square
+                        else:
+                            destination = quiet_destination
+                        fen = build_fen(code, "0,0,0,0", "0,0,0,0", pieces)
+                        move = (
+                            square_to_uci(*source)
+                            + square_to_uci(*destination)
+                            + suffix
+                        )
+                        gui = self.make_gui_harness(fen)
+
+                        self.assertIn(move, gui.legal_moves)
+                        gui.apply_local_move(move)
+                        engine_board = parse_fen4(self.engine.get_fen())
+
+                        self.assertEqual(gui.board, engine_board)
+                        self.assertEqual(gui.board[destination], color + promoted_type)
+                        self.assertNotIn(source, gui.board)
+                        self.assertEqual(
+                            gui.current_turn,
+                            PLAYERS[(player_index + 1) % 4][0],
+                        )
+
+    def test_capturing_original_rook_revokes_that_castle_for_every_color(self):
+        for player_index, (code, color, king, step, _) in enumerate(PLAYERS):
+            attacker_index = (player_index - 1) % 4
+            attacker_code, attacker_color = PLAYERS[attacker_index][:2]
+            for side in (0, 1):
+                with self.subTest(color=code, side=side):
+                    pieces = self.kings()
+                    kingside_rook = (
+                        king[0] + 3 * step[0],
+                        king[1] + 3 * step[1],
+                    )
+                    queenside_rook = (
+                        king[0] - 4 * step[0],
+                        king[1] - 4 * step[1],
+                    )
+                    target = kingside_rook if side == 0 else queenside_rook
+                    source = CAPTURE_KNIGHT_SOURCES[code][side]
+                    pieces[kingside_rook] = color + "R"
+                    pieces[queenside_rook] = color + "R"
+                    pieces[source] = attacker_color + "N"
+                    rights = ["0"] * 4
+                    rights[player_index] = "1"
+                    fen = build_fen(
+                        attacker_code,
+                        ",".join(rights),
+                        ",".join(rights),
+                        pieces,
+                    )
+                    move = square_to_uci(*source) + square_to_uci(*target)
+                    gui = self.make_gui_harness(fen)
+
+                    self.assertIn(move, gui.legal_moves)
+                    gui.apply_local_move(move)
+                    engine_board = parse_fen4(self.engine.get_fen())
+                    captured_castle, _, _ = self.castle_move(player_index, side)
+                    other_castle, _, _ = self.castle_move(player_index, 1 - side)
+
+                    self.assertEqual(gui.board, engine_board)
+                    self.assertEqual(gui.board[target], attacker_color + "N")
+                    self.assertNotIn(captured_castle, gui.legal_moves)
+                    self.assertIn(other_castle, gui.legal_moves)
+
+    def test_engine_rejection_does_not_change_gui_board_or_history(self):
+        fen = self.castle_position(0)
+        gui = self.make_gui_harness(fen)
+        original_board = dict(gui.board)
+        gui.legal_moves.add("h1g3")
+
+        with patch.object(gui_module.messagebox, "showerror"):
+            gui.apply_local_move("h1g3")
+
+        self.assertEqual(gui.board, original_board)
+        self.assertEqual(gui.move_history, [])
+        self.assertIn("Engine rejected", gui.status_var.value)
 
 
 if __name__ == "__main__":

@@ -158,6 +158,17 @@ class EngineClient:
             )
         return response
 
+    def play_move(self, move: str) -> bool:
+        self._send("playmove " + move.strip().lower())
+        response = self._read_response_line(timeout_lines=20)
+        if response == "accepted":
+            return True
+        if response == "rejected":
+            return False
+        raise EngineClientError(
+            "Expected accepted or rejected; received: " + repr(response)
+        )
+
     def _send(self, command: str) -> None:
         if not self.process or not self.process.stdin:
             raise EngineClientError("Engine is not running.")
