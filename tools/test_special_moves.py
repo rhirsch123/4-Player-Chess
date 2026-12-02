@@ -1,4 +1,5 @@
 import unittest
+from threading import RLock
 from unittest.mock import patch
 
 try:
@@ -63,6 +64,12 @@ EN_PASSANT_CASES = (
 
 
 class _TestValue:
+    def __init__(self, value=None):
+        self.value = value
+
+    def get(self):
+        return self.value
+
     def set(self, value):
         self.value = value
 
@@ -99,6 +106,13 @@ class SpecialMoveIntegrationTest(unittest.TestCase):
         gui.current_turn = fen.split("-", 1)[0]
         gui.game_over = False
         gui.engine = self.engine
+        gui._engine_lock = RLock()
+        gui._search_controls = []
+        gui.searching = False
+        gui.closing = False
+        gui.player_modes = {
+            code: _TestValue("Human") for code in ("R", "B", "Y", "G")
+        }
         gui.status_var = _TestValue()
         gui.turn_label = _TestWidget()
         gui.move_entry = _TestWidget()

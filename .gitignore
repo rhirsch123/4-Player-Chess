@@ -6,3 +6,4 @@ __pycache__/
 src/*.o
 src/uci
 src/uci.exe
+src/nnue/*.o
