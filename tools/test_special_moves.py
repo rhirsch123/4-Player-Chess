@@ -54,6 +54,13 @@ CAPTURE_KNIGHT_SOURCES = {
     "G": ((8, 12), (5, 12)),
 }
 
+EN_PASSANT_CASES = (
+    ("R", (12, 6), (10, 6), (11, 6), "B", (12, 5)),
+    ("B", (6, 1), (6, 3), (6, 2), "Y", (5, 3)),
+    ("Y", (1, 6), (3, 6), (2, 6), "G", (3, 7)),
+    ("G", (6, 12), (6, 10), (6, 11), "R", (7, 10)),
+)
+
 
 class _TestValue:
     def set(self, value):
@@ -298,6 +305,55 @@ class SpecialMoveIntegrationTest(unittest.TestCase):
         self.assertEqual(gui.board, original_board)
         self.assertEqual(gui.move_history, [])
         self.assertIn("Engine rejected", gui.status_var.value)
+
+    def test_en_passant_capture_for_every_color_pair(self):
+        for mover, source, destination, passed, capturer, capture_source in EN_PASSANT_CASES:
+            with self.subTest(mover=mover):
+                mover_color = dict((code, color) for code, color, *_ in PLAYERS)[mover]
+                capturer_color = dict((code, color) for code, color, *_ in PLAYERS)[capturer]
+                pieces = self.kings()
+                pieces[source] = mover_color + "P"
+                pieces[capture_source] = capturer_color + "P"
+                fen = build_fen(mover, "0,0,0,0", "0,0,0,0", pieces)
+                double_move = square_to_uci(*source) + square_to_uci(*destination)
+                en_passant_move = (
+                    square_to_uci(*capture_source) + square_to_uci(*passed)
+                )
+                gui = self.make_gui_harness(fen)
+
+                self.assertIn(double_move, gui.legal_moves)
+                gui.apply_local_move(double_move)
+                self.assertIn(en_passant_move, gui.legal_moves)
+                gui.apply_local_move(en_passant_move)
+
+                engine_board = parse_fen4(self.engine.get_fen())
+                self.assertEqual(gui.board, engine_board)
+                self.assertEqual(gui.board[passed], capturer_color + "P")
+                self.assertNotIn(destination, gui.board)
+                self.assertNotIn(capture_source, gui.board)
+
+    def test_en_passant_right_expires_after_the_next_move(self):
+        for mover, source, destination, passed, capturer, capture_source in EN_PASSANT_CASES:
+            with self.subTest(mover=mover):
+                mover_color = dict((code, color) for code, color, *_ in PLAYERS)[mover]
+                capturer_color = dict((code, color) for code, color, *_ in PLAYERS)[capturer]
+                pieces = self.kings()
+                pieces[source] = mover_color + "P"
+                pieces[capture_source] = capturer_color + "P"
+                fen = build_fen(mover, "0,0,0,0", "0,0,0,0", pieces)
+                double_move = square_to_uci(*source) + square_to_uci(*destination)
+                en_passant_move = (
+                    square_to_uci(*capture_source) + square_to_uci(*passed)
+                )
+                gui = self.make_gui_harness(fen)
+
+                gui.apply_local_move(double_move)
+                other_move = next(
+                    move for move in gui.legal_moves if move != en_passant_move
+                )
+                gui.apply_local_move(other_move)
+
+                self.assertNotIn(en_passant_move, gui.legal_moves)
 
 
 if __name__ == "__main__":

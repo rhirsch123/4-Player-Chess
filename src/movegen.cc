@@ -82,6 +82,16 @@ void get_legal_moves(Position& position, MoveList* move_list) {
                 int target_piece = position.piece_on(to);
                 if (target_piece && get_team(get_color(target_piece)) != team) {
                     add_pawn_move(position, move_list, from, to);
+                } else if (!target_piece && to == position.state->en_passant_square) {
+                    int captured_square = position.state->en_passant_pawn_square;
+                    if (valid_square(captured_square)) {
+                        int captured_piece = position.piece_on(captured_square);
+                        if (captured_piece &&
+                            get_piece_type(captured_piece) == PAWN &&
+                            get_team(get_color(captured_piece)) != team) {
+                            add_legal_move(position, move_list, from, to);
+                        }
+                    }
                 }
             }
 

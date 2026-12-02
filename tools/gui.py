@@ -166,7 +166,7 @@ def game_status_message(status: str, turn_code: str) -> Optional[str]:
     return None
 
 
-def apply_move_to_board(board: Board, move_text: str) -> Board:
+def apply_move_to_board(board: Board, move_text: str, turn_code: str) -> Board:
     parsed_move = parse_uci_move(move_text)
     if parsed_move is None:
         raise ValueError("Invalid UCI move: " + move_text)
@@ -211,6 +211,27 @@ def apply_move_to_board(board: Board, move_text: str) -> Board:
             if not rook_piece or rook_piece != piece[0] + "R":
                 raise ValueError("Castling move is missing its rook.")
             rook_move = (rook_source, rook_destination, rook_piece)
+
+    if (
+        piece[1] == "P"
+        and source[0] != destination[0]
+        and source[1] != destination[1]
+        and destination not in board
+    ):
+        previous_mover = {"R": "g", "B": "r", "Y": "b", "G": "y"}[turn_code]
+        pawn_step = {
+            "r": (-1, 0),
+            "b": (0, 1),
+            "y": (1, 0),
+            "g": (0, -1),
+        }[previous_mover]
+        captured_square = (
+            destination[0] + pawn_step[0],
+            destination[1] + pawn_step[1],
+        )
+        if board.get(captured_square) != previous_mover + "P":
+            raise ValueError("En-passant capture is missing the double-moved pawn.")
+        del updated_board[captured_square]
 
     del updated_board[source]
     updated_board[destination] = moved_piece
@@ -525,7 +546,7 @@ class ChessGui:
             return
 
         try:
-            updated_board = apply_move_to_board(self.board, move_text)
+            updated_board = apply_move_to_board(self.board, move_text, self.current_turn)
             self.engine.set_position(fen=self.base_fen, moves=self.move_history)
             if not self.engine.play_move(move_text):
                 messagebox.showerror(
