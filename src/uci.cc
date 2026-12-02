@@ -6,6 +6,21 @@
 #include "engine.h"
 #include "move.h"
 #include "movegen.h"
+#include "types.h"
+
+// adds castling status for kingside (side = 0) or queenside (side = 1)
+static void add_castle_fen(std::string& fen, Position& position, int side) {
+    for (int color = 0; color < NUM_COLORS; color++) {
+        const char *castle_status = position.state->castle_rights & castle_by_color[color][side] ? "1" : "0";
+        fen += castle_status;
+
+        if (color == NUM_COLORS - 1) {
+            fen += "-";
+        } else {
+            fen += ",";
+        }
+    }
+}
 
 static std::string board_to_fen4(Position& position) {
     std::string fen;
@@ -19,9 +34,14 @@ static std::string board_to_fen4(Position& position) {
 
     const char colors[4] = {'r', 'b', 'y', 'g'};
     const char types[6] = {'P', 'N', 'B', 'R', 'Q', 'K'};
+
+    // eliminated, not needed for us
     fen += "0,0,0,0-";
-    fen += "0,0,0,0-";
-    fen += "0,0,0,0-";
+
+    add_castle_fen(fen, position, 0);
+    add_castle_fen(fen, position, 1);
+
+    // some points thing, not needed for us
     fen += "0,0,0,0-";
     fen += std::to_string(position.state->fifty_move_count);
     fen += "-";
@@ -122,6 +142,7 @@ int main(int argc, char* argv[]) {
             fflush(stdout);
         } else if (line == "ucinewgame") {
             engine.init();
+            position.set_fen("");
         } else if (line == "getfen") {
             printf("%s\n", board_to_fen4(position).c_str());
             fflush(stdout);
@@ -221,7 +242,9 @@ int main(int argc, char* argv[]) {
             iss >> arg;
             iss >> arg;
             int depth = std::stoi(arg);
-            printf("%llu\n", perft(position, depth));
+            // silence warning about printing uint64_t with %llu
+            printf("%llu\n", (unsigned long long) perft(position, depth));
+            fflush(stdout);
         } else if (line.rfind("go", 0) == 0) {
             int depth = 0, nodes = 0, movetime = 0,
                 rtime = 0, btime = 0, ytime = 0, gtime = 0,

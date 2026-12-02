@@ -77,6 +77,8 @@ enum Color {
     GREEN = 3
 };
 
+#define NUM_COLORS 4
+
 enum Team {
     WHITE = 0, // red and yellow
     BLACK = 1  // blue and green
