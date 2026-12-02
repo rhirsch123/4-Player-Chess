@@ -520,15 +520,56 @@ float Engine::evaluation_v4(Position& position) {
 
 void Engine::make_move(Position& position, Move move, int ply) {
     total_nodes++;
+
+    int from = move.from(), to = move.to();
+    int piece = position.piece_on(from);
+    int color = get_color(piece);
+    int type = get_piece_type(piece);
+    int promoted = move.get_promotion();
+
+    DirtyPieces& dps = accumulators[acc_index + 1].dps;
+    dps.sub[0] = NNUE::make_index(from, piece, 0);
+    dps.add[0] = NNUE::make_index(to, type == PAWN && promoted ? color * 6 + promoted + 1 : piece, 0);
+    dps.type = ADD_SUB;
+
+    int captured = position.piece_on(to);
+    int capture_square = to;
+    if (type == PAWN && !captured && to == position.state->en_passant_square &&
+        valid_square(position.state->en_passant_pawn_square)) {
+        capture_square = position.state->en_passant_pawn_square;
+        captured = position.piece_on(capture_square);
+    }
+    if (captured) {
+        dps.sub[1] = NNUE::make_index(capture_square, captured, 0);
+        dps.type = ADD_SUB_SUB;
+    }
+
+    static constexpr int king_home[4] = { 189, 84, 6, 111 };
+    if (type == KING && from == king_home[color] &&
+        (to == from + 2 * castle_step[color] || to == from - 2 * castle_step[color])) {
+        int direction = to == from + 2 * castle_step[color] ? castle_step[color] : -castle_step[color];
+        int rook_from = from + (direction == castle_step[color] ? 3 : 4) * direction;
+        int rook_to = from + direction;
+        int rook = position.piece_on(rook_from);
+        dps.sub[1] = NNUE::make_index(rook_from, rook, 0);
+        dps.add[1] = NNUE::make_index(rook_to, rook, 0);
+        dps.type = ADD_ADD_SUB_SUB;
+    }
+
     position.make_move(move);
+    acc_index++;
+    for (int turn = 0; turn < 4; turn++) {
+        accumulators[acc_index].clean[turn] = false;
+    }
 }
 
 void Engine::unmake_move(Position& position) {
     position.pop();
+    acc_index--;
 }
 
 float Engine::evaluation(Position& position) {
-    return evaluation_v4(position);
+    return NNUE::evaluate_incremental(accumulators, acc_index, position.turn);
 }
 
 float Engine::negamax(Position& position, int remaining_depth, int current_depth, float alpha, float beta) {
@@ -586,6 +627,9 @@ float Engine::negamax(Position& position, int remaining_depth, int current_depth
 }
 
 Move Engine::get_move(Position& position, SearchInfo info) {
+    acc_index = 0;
+    NNUE::reset_accumulator(position, accumulators[0]);
+
     MoveList moves;
     get_legal_moves(position, &moves);
 
@@ -640,5 +684,6 @@ Move Engine::get_move(Position& position, SearchInfo info) {
 }
 
 void Engine::init() {
+    NNUE::init();
     total_nodes = 0;
 }

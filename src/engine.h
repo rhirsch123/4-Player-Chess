@@ -4,6 +4,7 @@
 #include "move.h"
 #include "position.h"
 #include "types.h"
+#include "nnue/nnue.h"
 
 class Engine {
 public:
@@ -21,6 +22,9 @@ public:
 
     float negamax(Position& position, int remaining_depth, int current_depth, float alpha, float beta);
     Move get_move(Position& position, SearchInfo info = SearchInfo());
+
+    int acc_index;
+    NNUE::Accumulator accumulators[MAX_DEPTH + 1];
 
     int total_nodes = 0;
     Move principal_move;
