@@ -28,7 +28,7 @@ public:
                 rank = rank * 10 + (uci_move[i++] - '0');
             }
 
-            return (14 - rank) * 14 + col;
+            return get_square_index(14 - rank, col);
         };
 
         from_square = parse_square();
@@ -58,19 +58,19 @@ public:
     }
 
     inline int from_row() const {
-        return from() / 14;
+        return square_index_to_row(from());
     }
 
     inline int from_col() const {
-        return from() % 14;
+        return square_index_to_col(from());
     }
 
     inline int to_row() const {
-        return to() / 14;
+        return square_index_to_row(to());
     }
 
     inline int to_col() const {
-        return to() % 14;
+        return square_index_to_col(to());
     }
 
     std::string to_uci() const {

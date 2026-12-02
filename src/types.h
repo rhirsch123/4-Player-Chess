@@ -10,6 +10,29 @@
 #define MAX_DEPTH 64 // max search depth
 #define MAX_MOVES 512 // max legal moves for one position
 
+// a square value
+typedef uint8_t Square;
+
+#define SQUARE_EMPTY 0
+#define SQUARE_OOB 255
+
+// inclusive
+#define START_SQUARE_INDEX 20
+// exclusive
+#define END_SQUARE_INDEX 236
+
+static inline bool is_valid_square(Square square) {
+    return square != SQUARE_OOB;
+}
+
+static inline bool is_piece(Square square) {
+    return square != SQUARE_EMPTY && square != SQUARE_OOB;
+}
+
+static inline bool is_empty(Square square) {
+    return square == SQUARE_EMPTY;
+}
+
 typedef std::chrono::time_point<std::chrono::high_resolution_clock> time_point;
 
 struct SearchInfo {
@@ -123,24 +146,37 @@ constexpr CastleRights castle_by_color[4][2] = {
     {GREEN_KINGSIDE,  GREEN_QUEENSIDE}
 };
 
-static constexpr int castle_step[4] = { 1, -14, -1, 14 };
+static constexpr int castle_step[4] = { 1, -16, -1, 16 };
 
-static inline bool valid_square(int row, int col) {
+static bool valid_square_coords(int row, int col) {
     return row >= 0 && row < 14 && col >= 0 && col < 14 &&
         ((row >= 3 && row <= 10) || (col >= 3 && col <= 10));
 }
 
-static inline bool valid_square(int square) {
-    return square >= 0 && square < 196 && valid_square(square / 14, square % 14);
+// static inline bool valid_square_old(int row, int col) {
+//     return row >= 0 && row < 14 && col >= 0 && col < 14 &&
+//         ((row >= 3 && row <= 10) || (col >= 3 && col <= 10));
+// }
+
+// static inline bool valid_square_old(int square) {
+//     return square >= 0 && square < 196 && valid_square_old(square / 14, square % 14);
+// }
+
+// static inline bool valid_step(int from, int to) {
+//     int col_diff = std::abs(to % 14 - from % 14);
+//     return valid_square_old(to) && col_diff <= 2;
+// }
+
+static constexpr inline int get_square_index(int row, int col) {
+    return row * 16 + col + 17;
 }
 
-static inline bool valid_step(int from, int to) {
-    int col_diff = std::abs(to % 14 - from % 14);
-    return valid_square(to) && col_diff <= 2;
+static inline int square_index_to_row(int square_index) {
+    return square_index / 16 - 1;
 }
 
-static inline int get_square(int row, int col) {
-    return row * 14 + col;
+static inline int square_index_to_col(int square_index) {
+    return square_index % 16 - 1;
 }
 
 // which direction is forward for each color
@@ -150,11 +186,11 @@ static constexpr int col_dirs[4] = { 0, 1, 0, -1 };
 // indexed by piece type, end marked by 0
 static constexpr int move_offsets[6][8] = {
     {},
-    { -29, -27, -16, -12, 12, 16, 27, 29 }, // knight
-    { -15, -13, 13, 15, 0, 0, 0, 0},        // bishop
-    { -14, -1, 1, 14, 0, 0, 0, 0 },         // rook
-    { -15, -14, -13, -1, 1, 13, 14, 15 },   // queen
-    { -15, -14, -13, -1, 1, 13, 14, 15 }    // king
+    { -33, -31, -18, -14, 14, 18, 31, 33 }, // knight
+    { -17, -15, 15, 17, 0, 0, 0, 0 },       // bishop
+    { -16, -1, 1, 16, 0, 0, 0, 0 },         // rook
+    { -17, -16, -15, -1, 1, 15, 16, 17 },   // queen
+    { -17, -16, -15, -1, 1, 15, 16, 17 }    // king
 };
 
 #endif

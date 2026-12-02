@@ -12,8 +12,10 @@
 
 
 struct PositionState {
-    // 14x14 board, indexed top to bottom, left to right, from red's perspective. Corners are unused
-    uint8_t board[196];
+    // 14x14 board is centered in the middle of the 16x16 board, with SQUARE_OOB around the edges
+    // corner cutouts are also SQUARE_OOB
+    // 16x16 allows efficient division and modulo
+    Square board[256];
 
     uint32_t castle_rights;
     int king_squares[4];
@@ -21,6 +23,9 @@ struct PositionState {
     int fifty_move_count;
     int en_passant_square;
     int en_passant_pawn_square;
+
+    bool valid_square(int square_index);
+    bool valid_square(int row, int column);
 };
 
 
@@ -34,6 +39,14 @@ public:
     void set_fen(std::string fen);
 
     Position(std::string fen = "");
+
+    bool valid_square(int square_index) {
+        return state->valid_square(square_index);
+    }
+
+    bool valid_square(int row, int col) {
+        return state->valid_square(row, col);
+    }
 
     int piece_on(int square) {
         return state->board[square];

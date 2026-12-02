@@ -1,5 +1,23 @@
 #include <cstring>
 #include "position.h"
+#include "types.h"
+
+static void set_initial_oob_board_state(Square *board) {
+    for (int square_i = 0; square_i < 256; square_i++) {
+        int row = square_index_to_row(square_i);
+        int col = square_index_to_col(square_i);
+        board[square_i] = valid_square_coords(row, col) ? SQUARE_EMPTY : SQUARE_OOB;
+    }
+}
+
+bool PositionState::valid_square(int square_index) {
+    // including first and last row, padding rows
+    return square_index >= START_SQUARE_INDEX && square_index < END_SQUARE_INDEX && is_valid_square(this->board[square_index]);
+}
+
+bool PositionState::valid_square(int row, int column) {
+    return valid_square(get_square_index(row, column));
+}
 
 void Position::set_fen(std::string fen) {
     fen.erase(fen.find_last_not_of(" \t\r\n") + 1);
@@ -64,7 +82,7 @@ void Position::set_fen(std::string fen) {
 
     state->fifty_move_count = std::stoi(fields[5]);
 
-    std::memset(state->board, 0, sizeof(state->board));
+    set_initial_oob_board_state(state->board);
     std::memset(state->material, 0, sizeof(state->material));
     state->castle_rights = 0;
     state->en_passant_square = -1;
@@ -127,7 +145,7 @@ void Position::set_fen(std::string fen) {
             }
 
             int piece = color * 6 + type + 1;
-            int square = get_square(row, col);
+            int square = get_square_index(row, col);
 
             if (type == KING) {
                 state->king_squares[color] = square;
@@ -161,8 +179,8 @@ Position::Position(std::string fen) {
 
 
 bool Position::attacked_by(int square, int team) {
-    int row = square / 14;
-    int col = square % 14;
+    int row = square_index_to_row(square);
+    int col = square_index_to_col(square);
 
     for (int color = RED; color <= GREEN; color++) {
         if (get_team(color) != team) {
@@ -172,7 +190,7 @@ bool Position::attacked_by(int square, int team) {
         for (int side = -1; side <= 1; side += 2) {
             int from_row = row - row_dirs[color] + (row_dirs[color] == 0 ? side : 0);
             int from_col = col - col_dirs[color] + (col_dirs[color] == 0 ? side : 0);
-            if (valid_square(from_row, from_col) && state->board[get_square(from_row, from_col)] == color * 6 + PAWN + 1) {
+            if (valid_square(from_row, from_col) && state->board[get_square_index(from_row, from_col)] == color * 6 + PAWN + 1) {
                 return true;
             }
         }
@@ -184,9 +202,9 @@ bool Position::attacked_by(int square, int team) {
                 break;
             }
 
-            int prev = square;
             int cur = square + offset;
-            while (valid_step(prev, cur)) {
+            // with border on edge can't wrap
+            while (valid_square(cur)) {
                 int piece = state->board[cur];
                 if (piece) {
                     if (get_team(get_color(piece)) == team) {
@@ -204,7 +222,6 @@ bool Position::attacked_by(int square, int team) {
                     break;
                 }
 
-                prev = cur;
                 cur += offset;
             }
         }
@@ -240,7 +257,8 @@ void Position::make_move(Move move) {
     state->en_passant_square = -1;
     state->en_passant_pawn_square = -1;
 
-    static constexpr int king_home[4] = { 189, 84, 6, 111 };
+    static constexpr int king_home[4] = {
+        get_square_index(13, 7), get_square_index(6, 0), get_square_index(0, 6), get_square_index(7, 13) };
 
     int captured = state->board[to];
     int capture_square = to;
@@ -296,7 +314,7 @@ void Position::make_move(Move move) {
             state->material[color] += piece_values[promoted] - piece_values[PAWN];
         }
 
-        int pawn_step = row_dirs[color] * 14 + col_dirs[color];
+        int pawn_step = row_dirs[color] * 16 + col_dirs[color];
         if (to == from + 2 * pawn_step) {
             state->en_passant_square = from + pawn_step;
             state->en_passant_pawn_square = to;

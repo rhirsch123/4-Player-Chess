@@ -1,6 +1,8 @@
 #include "movegen.h"
+#include "types.h"
 
-static constexpr int king_home[4] = {189, 84, 6, 111};
+static constexpr int king_home[4] = {
+    get_square_index(13, 7), get_square_index(6, 0), get_square_index(0, 6), get_square_index(7, 13) };
 
 inline void add_legal_move(Position& position, MoveList* move_list, int from, int to, int promotion = 0) {
     Move move(from, to, promotion);
@@ -16,8 +18,8 @@ inline void add_legal_move(Position& position, MoveList* move_list, int from, in
 }
 
 inline void add_pawn_move(Position& position, MoveList* move_list, int from, int to) {
-    const int row = to / 14;
-    const int col = to % 14;
+    const int row = square_index_to_row(to);
+    const int col = square_index_to_col(to);
     const int turn = position.turn;
     bool promo = (turn == RED && row == 3) ||
                  (turn == BLUE && col == 10) ||
@@ -39,23 +41,23 @@ void get_legal_moves(Position& position, MoveList* move_list) {
     const int turn = position.turn;
     const int team = get_team(turn);
 
-    for (int from = 0; from < 196; from++) {
+    for (int from = START_SQUARE_INDEX; from < END_SQUARE_INDEX; from++) {
         int piece = position.piece_on(from);
-        if (!piece || get_color(piece) != turn) {
+        if (!is_piece(piece) || get_color(piece) != turn) {
             continue;
         }
 
         int piece_type = get_piece_type(piece);
-        int row = from / 14;
-        int col = from % 14;
+        int row = square_index_to_row(from);
+        int col = square_index_to_col(from);
 
         if (piece_type == PAWN) {
             // single push
             int push_row = row + row_dirs[turn];
             int push_col = col + col_dirs[turn];
-            bool can_push = valid_square(push_row, push_col) && !position.piece_on(get_square(push_row, push_col));
+            bool can_push = position.valid_square(push_row, push_col) && is_empty(position.piece_on(get_square_index(push_row, push_col)));
             if (can_push) {
-                add_pawn_move(position, move_list, from, get_square(push_row, push_col));
+                add_pawn_move(position, move_list, from, get_square_index(push_row, push_col));
             }
 
             // double push
@@ -65,26 +67,26 @@ void get_legal_moves(Position& position, MoveList* move_list) {
                             (turn == GREEN && col == 12);
             int double_row = push_row + row_dirs[turn];
             int double_col = push_col + col_dirs[turn];
-            if (starting && can_push && valid_square(double_row, double_col) &&
-                !position.piece_on(get_square(double_row, double_col))) {
-                add_pawn_move(position, move_list, from, get_square(double_row, double_col));
+            if (starting && can_push && position.valid_square(double_row, double_col) &&
+                !position.piece_on(get_square_index(double_row, double_col))) {
+                add_pawn_move(position, move_list, from, get_square_index(double_row, double_col));
             }
 
             // captures
             for (int side = -1; side <= 1; side += 2) {
                 int target_row = push_row + (row_dirs[turn] == 0 ? side : 0);
                 int target_col = push_col + (col_dirs[turn] == 0 ? side : 0);
-                if (!valid_square(target_row, target_col)) {
+                if (!position.valid_square(target_row, target_col)) {
                     continue;
                 }
 
-                int to = get_square(target_row, target_col);
+                int to = get_square_index(target_row, target_col);
                 int target_piece = position.piece_on(to);
                 if (target_piece && get_team(get_color(target_piece)) != team) {
                     add_pawn_move(position, move_list, from, to);
                 } else if (!target_piece && to == position.state->en_passant_square) {
                     int captured_square = position.state->en_passant_pawn_square;
-                    if (valid_square(captured_square)) {
+                    if (position.valid_square(captured_square)) {
                         int captured_piece = position.piece_on(captured_square);
                         if (captured_piece &&
                             get_piece_type(captured_piece) == PAWN &&
@@ -102,9 +104,8 @@ void get_legal_moves(Position& position, MoveList* move_list) {
                     break;
                 }
 
-                int prev = from;
                 int to = from + offset;
-                while (valid_step(prev, to)) {
+                while (position.valid_square(to)) {
                     int target = position.piece_on(to);
                     if (target && get_team(get_color(target)) == team) {
                         break;
@@ -116,13 +117,12 @@ void get_legal_moves(Position& position, MoveList* move_list) {
                         break;
                     }
 
-                    prev = to;
                     to += offset;
                 }
             }
 
         }
-        
+
         // castle
         if (piece_type == KING && from == king_home[turn] && !position.in_check(turn)) {
             for (int side = 0; side < 2; side++) {

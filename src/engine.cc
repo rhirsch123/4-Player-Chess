@@ -33,9 +33,9 @@ float Engine::evaluation_v1(Position& position) {
             legal_move_score -= legal_moves.size;
         }
     }
-    position.turn = turn; 
+    position.turn = turn;
 
-    float w_material = 0.005; 
+    float w_material = 0.005;
     float w_legal_moves = 1.0;
 
     return w_material * (our_material - their_material) + w_legal_moves * legal_move_score;
@@ -48,7 +48,7 @@ float Engine::evaluation_v2(Position& position) {
     int our_material = position.material(turn) + position.material((turn + 2) % 4);
     int their_material = position.material((turn + 1) % 4) + position.material((turn + 3) % 4);
 
-    int strong_diag_threshold = 9; 
+    int strong_diag_threshold = 9;
     int strong_line_threshold = 9;
 
     int legal_move_score = 0;
@@ -59,8 +59,8 @@ float Engine::evaluation_v2(Position& position) {
         int w = (position.turn == turn || position.turn == ((turn + 2) % 4)) ? 1 : -1;
         for (int m = 0; m < legal_moves.size; m++) {
             int piece_type =  get_piece_type(position.state->board[legal_moves.moves[m].from()]);
-            int row_from = legal_moves.moves[m].from() / 14, col_from = legal_moves.moves[m].from() % 14;
-            int row_to = legal_moves.moves[m].to() / 14, col_to = legal_moves.moves[m].to() % 14; 
+            int row_from = square_index_to_row(legal_moves.moves[m].from()), col_from = square_index_to_col(legal_moves.moves[m].from());
+            int row_to = square_index_to_row(legal_moves.moves[m].to()), col_to = square_index_to_col(legal_moves.moves[m].to());
 
             if (((std::abs(row_from - row_to) > strong_line_threshold || std::abs(col_from - col_to) > strong_line_threshold) && (piece_type == ROOK || piece_type == QUEEN)) &&
                 ((std::abs(row_from - row_to) > strong_diag_threshold || std::abs(col_from - col_to) > strong_diag_threshold) && (piece_type == BISHOP || piece_type == QUEEN))) {
@@ -70,7 +70,7 @@ float Engine::evaluation_v2(Position& position) {
             }
         }
     }
-    position.turn = turn; 
+    position.turn = turn;
 
     // Castle
     int castle_score = 0;
@@ -83,17 +83,17 @@ float Engine::evaluation_v2(Position& position) {
     int pawn_count[14] = {0};
     for (int r = 0; r < 14; r++) {
         for (int c = 0; c < 14; c++) {
-            if (valid_square(r, c) && get_piece_type(position.state->board[r * 14 + c]) == PAWN) {
+            if (position.valid_square(r, c) && get_piece_type(position.state->board[get_square_index(r, c)]) == PAWN) {
                 if (turn == RED || turn == YELLOW) pawn_count[c]++; else pawn_count[r]++;
             }
         }
     }
-    
+
     int pawn_penalty = 0;
     for (int r = 0; r < 14; r++) {
         for (int c = 0; c < 14; c++) {
-            if (valid_square(r,c) && get_piece_type(position.state->board[r * 14 + c]) == PAWN && 
-                (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+            if (position.valid_square(r,c) && get_piece_type(position.state->board[get_square_index(r, c)]) == PAWN &&
+                (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
                 if (turn == RED || turn == YELLOW) {
                     if (pawn_count[c - 1] == 0 && pawn_count[c + 1] == 0) pawn_penalty++;
                     if (pawn_count[c] > 1) pawn_penalty++;
@@ -134,25 +134,25 @@ float Engine::evaluation_v2(Position& position) {
     float  w_legal_moves = 1.0;
     float w_castle = 2.5;
     float w_pawn = 0.75;
-    float w_king = 2.0; 
+    float w_king = 2.0;
 
-    int res = w_material * (our_material - their_material) + w_legal_moves * legal_move_score + 
+    int res = w_material * (our_material - their_material) + w_legal_moves * legal_move_score +
               w_castle * castle_score - w_pawn * pawn_penalty - w_king * king_safety;
 
     return res;
 }
 
 float Engine::evaluation_v3(Position& position) {
-    // v2 + 
+    // v2 +
     // add more specific rewards for different pieces (rook, knight)
-    // center control 
+    // center control
 
 
     int turn = position.turn;
     int our_material = position.material(turn) + position.material((turn + 2) % 4);
     int their_material = position.material((turn + 1) % 4) + position.material((turn + 3) % 4);
 
-    int strong_diag_threshold = 9; 
+    int strong_diag_threshold = 9;
     int strong_line_threshold = 9;
 
     int legal_move_score = 0;
@@ -163,8 +163,8 @@ float Engine::evaluation_v3(Position& position) {
         int w = (position.turn == turn || position.turn == ((turn + 2) % 4)) ? 1 : -1;
         for (int m = 0; m < legal_moves.size; m++) {
             int piece_type =  get_piece_type(position.state->board[legal_moves.moves[m].from()]);
-            int row_from = legal_moves.moves[m].from() / 14, col_from = legal_moves.moves[m].from() % 14;
-            int row_to = legal_moves.moves[m].to() / 14, col_to = legal_moves.moves[m].to() % 14; 
+            int row_from = square_index_to_row(legal_moves.moves[m].from()), col_from = square_index_to_col(legal_moves.moves[m].from());
+            int row_to = square_index_to_row(legal_moves.moves[m].to()), col_to = square_index_to_col(legal_moves.moves[m].to());
 
             if (((std::abs(row_from - row_to) > strong_line_threshold || std::abs(col_from - col_to) > strong_line_threshold) && (piece_type == ROOK || piece_type == QUEEN)) &&
                 ((std::abs(row_from - row_to) > strong_diag_threshold || std::abs(col_from - col_to) > strong_diag_threshold) && (piece_type == BISHOP || piece_type == QUEEN))) {
@@ -174,7 +174,7 @@ float Engine::evaluation_v3(Position& position) {
             }
         }
     }
-    position.turn = turn; 
+    position.turn = turn;
 
     // Castle
     int castle_score = 0;
@@ -187,17 +187,17 @@ float Engine::evaluation_v3(Position& position) {
     int pawn_count[14] = {0};
     for (int r = 0; r < 14; r++) {
         for (int c = 0; c < 14; c++) {
-            if (valid_square(r, c) && get_piece_type(position.state->board[r * 14 + c]) == PAWN) {
+            if (position.valid_square(r, c) && get_piece_type(position.state->board[get_square_index(r, c)]) == PAWN) {
                 if (turn == RED || turn == YELLOW) pawn_count[c]++; else pawn_count[r]++;
             }
         }
     }
-    
+
     int pawn_penalty = 0;
     for (int r = 0; r < 14; r++) {
         for (int c = 0; c < 14; c++) {
-            if (valid_square(r,c) && get_piece_type(position.state->board[r * 14 + c]) == PAWN && 
-                (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+            if (position.valid_square(r,c) && get_piece_type(position.state->board[get_square_index(r, c)]) == PAWN &&
+                (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
                 if (turn == RED || turn == YELLOW) {
                     if (pawn_count[c - 1] == 0 && pawn_count[c + 1] == 0) pawn_penalty++;
                     if (pawn_count[c] > 1) pawn_penalty++;
@@ -243,8 +243,8 @@ float Engine::evaluation_v3(Position& position) {
     float knight_material_adj = 0.0;
     for (int r = 0; r < 14; r++) {
         for (int c = 0; c < 14; c++) {
-            if (valid_square(r,c) && get_piece_type(position.state->board[r * 14 + c]) == KNIGHT && 
-                (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+            if (position.valid_square(r,c) && get_piece_type(position.state->board[get_square_index(r, c)]) == KNIGHT &&
+                (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
                 if (total_pawns == 0) {
                     knight_material_adj -= 100.0;
                 } else {
@@ -252,8 +252,8 @@ float Engine::evaluation_v3(Position& position) {
                     int dir_r[4] = {-1, 1, -1, 1};
                     int dir_c[4] = {-1, 1, 1, -1};
                     for (int i = 0; i < 4; i++) {
-                        if (valid_square(r + dir_r[i], c + dir_c[i]) && get_piece_type(position.state->board[r * 14 + c]) == PAWN && 
-                            (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+                        if (position.valid_square(r + dir_r[i], c + dir_c[i]) && get_piece_type(position.state->board[get_square_index(r, c)]) == PAWN &&
+                            (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
                                 knight_material_adj += 100.0;
                             }
                     }
@@ -269,8 +269,8 @@ float Engine::evaluation_v3(Position& position) {
     float rook_material_adj = 0.0;
     for (int r = 0; r < 14; r++) {
         for (int c = 0; c < 14; c++) {
-            if (valid_square(r,c) && get_piece_type(position.state->board[r * 14 + c]) == ROOK && 
-                (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+            if (position.valid_square(r,c) && get_piece_type(position.state->board[get_square_index(r, c)]) == ROOK &&
+                (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
                     rook_material_adj += ((16 - total_pawns) / 16) * (150.0);
                 }
         }
@@ -283,8 +283,8 @@ float Engine::evaluation_v3(Position& position) {
     int center_lim[2] = {5,8};
     for (int r = 0; r < 14; r++) {
         for (int c = 0; c < 14; c++) {
-            if (valid_square(r,c) && r >= center_lim[0] && r <= center_lim[1] && c >= center_lim[0] && c <= center_lim[1] && 
-                position.state->board[r * 14 + c] != 0 && (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+            if (position.valid_square(r,c) && r >= center_lim[0] && r <= center_lim[1] && c >= center_lim[0] && c <= center_lim[1] &&
+                position.state->board[get_square_index(r, c)] != 0 && (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
                     center_score++;
             }
         }
@@ -292,8 +292,8 @@ float Engine::evaluation_v3(Position& position) {
 
     for (int m = 0; m < moves.size; m++) {
         int to_square = moves.moves[m].to();
-        int to_row = to_square / 14;
-        int to_col = to_square % 14;
+        int to_row = square_index_to_row(to_square);
+        int to_col = square_index_to_col(to_square);
         if (to_row >= center_lim[0] && to_row <= center_lim[1] && to_col >= center_lim[0] && to_col <= center_lim[1]) {
             center_score++;
         }
@@ -304,10 +304,10 @@ float Engine::evaluation_v3(Position& position) {
     float  w_legal_moves = 1.0;
     float w_castle = 2.5;
     float w_pawn = 0.75;
-    float w_king = 2.0; 
+    float w_king = 2.0;
     float w_center = 0.75;
 
-    int res = w_material * (our_material - their_material) + w_legal_moves * legal_move_score + 
+    int res = w_material * (our_material - their_material) + w_legal_moves * legal_move_score +
               w_castle * castle_score - w_pawn * pawn_penalty - w_king * king_safety +
               w_material * (knight_material_adj + rook_material_adj) + w_center * center_score;
 
@@ -323,11 +323,11 @@ float Engine::evaluation_v4(Position& position) {
     float  w_legal_moves = 1.0;
     float w_castle = 2.5;
     float w_pawn = 0.75;
-    float w_king = 2.0; 
+    float w_king = 2.0;
     float w_center = 0.75;
     float w_king_center = 0.0;
 
-    int material_threshold = 6000; 
+    int material_threshold = 6000;
     int curr_material = 0;
     for (int i = 0; i < 4; i++) {
         curr_material += position.material(i);
@@ -348,7 +348,7 @@ float Engine::evaluation_v4(Position& position) {
     int our_material = position.material(turn) + position.material((turn + 2) % 4);
     int their_material = position.material((turn + 1) % 4) + position.material((turn + 3) % 4);
 
-    int strong_diag_threshold = 9; 
+    int strong_diag_threshold = 9;
     int strong_line_threshold = 9;
 
     int legal_move_score = 0;
@@ -359,8 +359,8 @@ float Engine::evaluation_v4(Position& position) {
         int w = (position.turn == turn || position.turn == ((turn + 2) % 4)) ? 1 : -1;
         for (int m = 0; m < legal_moves.size; m++) {
             int piece_type =  get_piece_type(position.state->board[legal_moves.moves[m].from()]);
-            int row_from = legal_moves.moves[m].from() / 14, col_from = legal_moves.moves[m].from() % 14;
-            int row_to = legal_moves.moves[m].to() / 14, col_to = legal_moves.moves[m].to() % 14; 
+            int row_from = square_index_to_row(legal_moves.moves[m].from()), col_from = square_index_to_col(legal_moves.moves[m].from());
+            int row_to = square_index_to_row(legal_moves.moves[m].to()), col_to = square_index_to_col(legal_moves.moves[m].to());
 
             if (((std::abs(row_from - row_to) > strong_line_threshold || std::abs(col_from - col_to) > strong_line_threshold) && (piece_type == ROOK || piece_type == QUEEN)) &&
                 ((std::abs(row_from - row_to) > strong_diag_threshold || std::abs(col_from - col_to) > strong_diag_threshold) && (piece_type == BISHOP || piece_type == QUEEN))) {
@@ -370,7 +370,7 @@ float Engine::evaluation_v4(Position& position) {
             }
         }
     }
-    position.turn = turn; 
+    position.turn = turn;
 
     // Castle
     int castle_score = 0;
@@ -383,17 +383,17 @@ float Engine::evaluation_v4(Position& position) {
     int pawn_count[14] = {0};
     for (int r = 0; r < 14; r++) {
         for (int c = 0; c < 14; c++) {
-            if (valid_square(r, c) && get_piece_type(position.state->board[r * 14 + c]) == PAWN) {
+            if (position.valid_square(r, c) && get_piece_type(position.state->board[get_square_index(r, c)]) == PAWN) {
                 if (turn == RED || turn == YELLOW) pawn_count[c]++; else pawn_count[r]++;
             }
         }
     }
-    
+
     int pawn_penalty = 0;
     for (int r = 0; r < 14; r++) {
         for (int c = 0; c < 14; c++) {
-            if (valid_square(r,c) && get_piece_type(position.state->board[r * 14 + c]) == PAWN && 
-                (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+            if (position.valid_square(r,c) && get_piece_type(position.state->board[get_square_index(r, c)]) == PAWN &&
+                (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
                 if (turn == RED || turn == YELLOW) {
                     if (pawn_count[c - 1] == 0 && pawn_count[c + 1] == 0) pawn_penalty++;
                     if (pawn_count[c] > 1) pawn_penalty++;
@@ -439,8 +439,8 @@ float Engine::evaluation_v4(Position& position) {
     float knight_material_adj = 0.0;
     for (int r = 0; r < 14; r++) {
         for (int c = 0; c < 14; c++) {
-            if (valid_square(r,c) && get_piece_type(position.state->board[r * 14 + c]) == KNIGHT && 
-                (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+            if (position.valid_square(r,c) && get_piece_type(position.state->board[get_square_index(r, c)]) == KNIGHT &&
+                (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
                 if (total_pawns == 0) {
                     knight_material_adj -= 100.0;
                 } else {
@@ -448,8 +448,8 @@ float Engine::evaluation_v4(Position& position) {
                     int dir_r[4] = {-1, 1, -1, 1};
                     int dir_c[4] = {-1, 1, 1, -1};
                     for (int i = 0; i < 4; i++) {
-                        if (valid_square(r + dir_r[i], c + dir_c[i]) && get_piece_type(position.state->board[r * 14 + c]) == PAWN && 
-                            (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+                        if (position.valid_square(r + dir_r[i], c + dir_c[i]) && get_piece_type(position.state->board[get_square_index(r, c)]) == PAWN &&
+                            (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
                                 knight_material_adj += 100.0;
                             }
                     }
@@ -465,8 +465,8 @@ float Engine::evaluation_v4(Position& position) {
     float rook_material_adj = 0.0;
     for (int r = 0; r < 14; r++) {
         for (int c = 0; c < 14; c++) {
-            if (valid_square(r,c) && get_piece_type(position.state->board[r * 14 + c]) == ROOK && 
-                (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+            if (position.valid_square(r,c) && get_piece_type(position.state->board[get_square_index(r, c)]) == ROOK &&
+                (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
                     rook_material_adj += ((16 - total_pawns) / 16) * (150.0);
                 }
         }
@@ -479,8 +479,8 @@ float Engine::evaluation_v4(Position& position) {
     int center_lim[2] = {5,8};
     for (int r = 0; r < 14; r++) {
         for (int c = 0; c < 14; c++) {
-            if (valid_square(r,c) && r >= center_lim[0] && r <= center_lim[1] && c >= center_lim[0] && c <= center_lim[1] && 
-                position.state->board[r * 14 + c] != 0 && (get_color(position.state->board[r * 14 + c]) == turn || get_color(position.state->board[r * 14 + c]) == ((turn + 2) % 4))) {
+            if (position.valid_square(r,c) && r >= center_lim[0] && r <= center_lim[1] && c >= center_lim[0] && c <= center_lim[1] &&
+                position.state->board[get_square_index(r, c)] != 0 && (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
                     center_score++;
             }
         }
@@ -488,8 +488,8 @@ float Engine::evaluation_v4(Position& position) {
 
     for (int m = 0; m < moves.size; m++) {
         int to_square = moves.moves[m].to();
-        int to_row = to_square / 14;
-        int to_col = to_square % 14;
+        int to_row = square_index_to_row(to_square);
+        int to_col = square_index_to_col(to_square);
         if (to_row >= center_lim[0] && to_row <= center_lim[1] && to_col >= center_lim[0] && to_col <= center_lim[1]) {
             center_score++;
         }
@@ -501,16 +501,16 @@ float Engine::evaluation_v4(Position& position) {
     center_lim[1] = 7;
     for (int r = 6; r < 8; r++) {
         for (int c = 6; c < 8; c++) {
-            int k_r = k1 / 14, k_c = k1 % 14;
+            int k_r = square_index_to_row(k1), k_c = square_index_to_col(k1);
             king_center_dist += (std::abs(r - k_r) + std::abs(c - k_c));
-            k_r = k2 / 14, k_c = k2 % 14;
+            k_r = square_index_to_row(k2), k_c = square_index_to_col(k2);
             king_center_dist += (std::abs(r - k_r) + std::abs(c - k_c));
         }
     }
     king_center_dist /= 4.0;
 
 
-    float res = w_material * (our_material - their_material) + w_legal_moves * legal_move_score + 
+    float res = w_material * (our_material - their_material) + w_legal_moves * legal_move_score +
                 w_castle * castle_score - w_pawn * pawn_penalty - w_king * king_safety +
                 w_material * (knight_material_adj + rook_material_adj) + w_center * center_score - w_king_center * king_center_dist;
 
@@ -532,6 +532,7 @@ float Engine::evaluation(Position& position) {
 }
 
 float Engine::negamax(Position& position, int remaining_depth, int current_depth, float alpha, float beta) {
+    // TODO: maybe don't check this every iteration, but probably note a very high priority, surely high resolution clock use rdtsc or smthn
     if (stop_search ||
         (node_limit > 0 && total_nodes >= node_limit) ||
         (search_deadline.time_since_epoch().count() > 0 &&
@@ -540,19 +541,18 @@ float Engine::negamax(Position& position, int remaining_depth, int current_depth
         return 0;
     }
 
-    bool in_check = position.in_check(position.turn);
-
+    // FIXME: legal moves is also quite slow, and completely uncached for position
     MoveList moves;
     get_legal_moves(position, &moves);
 
     if (moves.size == 0) {
-        return in_check ? -MATE_SCORE + current_depth : 0;
+        // in check might be a bit slow, i suspect this code path is not hit very often though
+        return position.in_check(position.turn) ? -MATE_SCORE + current_depth : 0;
     }
 
-    float static_eval = evaluation(position);
-
     if (remaining_depth == 0) {
-        return static_eval;
+        // FIXME: eval can be very slow, the non v0 ones, leading to worse performance
+        return evaluation(position);
     }
 
     float best_score = -INF;

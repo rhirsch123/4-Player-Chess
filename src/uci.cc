@@ -54,18 +54,19 @@ static std::string board_to_fen4(Position& position) {
         std::string rank;
         int empty = 0;
         for (int col = 0; col < 14; col++) {
-            int square = row * 14 + col;
+            int square = get_square_index(row, col);
+            if (!position.valid_square(square)) {
+                if (empty) {
+                    rank += std::to_string(empty) + ",";
+                    empty = 0;
+                }
+                rank += "x,";
+                continue;
+            }
+
             int piece = position.piece_on(square);
             if (!piece) {
-                if (valid_square(square)) {
-                    empty++;
-                } else {
-                    if (empty) {
-                        rank += std::to_string(empty) + ",";
-                        empty = 0;
-                    }
-                    rank += "x,";
-                }
+                empty++;
                 continue;
             }
 
@@ -106,7 +107,7 @@ static bool is_valid_uci_move(const std::string& move) {
             rank = rank * 10 + (move[index++] - '0');
             digits++;
         }
-        return digits > 0 && rank >= 1 && rank <= 14 && valid_square(14 - rank, col);
+        return digits > 0 && rank >= 1 && rank <= 14 && valid_square_coords(14 - rank, col);
     };
 
     if (!parse_square() || !parse_square()) {
