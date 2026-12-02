@@ -55,6 +55,7 @@ PIECE_COLOR = {
 
 PLAYER_NAMES = {"R": "Red", "B": "Blue", "Y": "Yellow", "G": "Green"}
 PLAYER_MODES = ("Human", "Engine")
+ENGINE_MOVE_DELAY_MS = 500
 
 
 Square = Tuple[int, int]
@@ -771,22 +772,36 @@ class ChessGui:
         self, result: Tuple[Optional[str], Optional[str]]
     ) -> None:
         move, error = result
-        self.searching = False
-        self._set_search_controls_enabled(True)
 
         if self.close_after_search:
+            self.searching = False
+            self._set_search_controls_enabled(True)
             self._finish_close()
             return
         if error:
+            self.searching = False
+            self._set_search_controls_enabled(True)
             self.engine_status_var.set("Engine: error")
             self.status_var.set("Engine search failed: " + error)
             messagebox.showerror("Engine search error", error)
             return
         if not move:
+            self.searching = False
+            self._set_search_controls_enabled(True)
             error = "Engine search completed without a move."
             self.engine_status_var.set("Engine: error")
             self.status_var.set(error)
             messagebox.showerror("Engine search error", error)
+            return
+
+        self.engine_status_var.set("Engine: move ready")
+        self.root.after(ENGINE_MOVE_DELAY_MS, self._accept_engine_move, move)
+
+    def _accept_engine_move(self, move: str) -> None:
+        self.searching = False
+        self._set_search_controls_enabled(True)
+        if self.close_after_search:
+            self._finish_close()
             return
 
         self.engine_status_var.set("Engine: connected")

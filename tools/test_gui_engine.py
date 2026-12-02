@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 try:
     from . import gui as gui_module
     from .gui import (
+        ENGINE_MOVE_DELAY_MS,
         START_FEN,
         ChessGui,
         default_player_modes,
@@ -19,6 +20,7 @@ try:
 except ImportError:
     import gui as gui_module
     from gui import (
+        ENGINE_MOVE_DELAY_MS,
         START_FEN,
         ChessGui,
         default_player_modes,
@@ -48,6 +50,11 @@ class _TestWidget:
 
     def delete(self, *args):
         pass
+
+
+class _TestRoot:
+    def after(self, delay, callback, *args):
+        self.pending = (delay, callback, args)
 
 
 class EngineSearchProtocolTest(unittest.TestCase):
@@ -189,6 +196,7 @@ class GuiEngineSequenceTest(unittest.TestCase):
         gui.engine_status_var = _TestValue()
         gui.turn_label = _TestWidget()
         gui.move_entry = _TestWidget()
+        gui.root = _TestRoot()
         gui.draw_board = lambda: None
 
         gui.sync_engine_state()
@@ -196,6 +204,12 @@ class GuiEngineSequenceTest(unittest.TestCase):
         self.assertEqual(search_control.state, "disabled")
         result = gui._search_results.get(timeout=10)
         gui._handle_engine_search_result(result)
+
+        self.assertEqual(gui.move_history, [])
+        self.assertEqual(search_control.state, "disabled")
+        delay, callback, args = gui.root.pending
+        self.assertEqual(delay, ENGINE_MOVE_DELAY_MS)
+        callback(*args)
 
         self.assertEqual(len(gui.move_history), 1)
         self.assertEqual(gui.board, parse_fen4(self.engine.get_fen()))
