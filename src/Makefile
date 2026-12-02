@@ -9,7 +9,7 @@ TARGETS = uci
 all: $(TARGETS)
 
 $(TARGETS): uci.o $(OBJS)
-	$(CC) $(CFLAGS) -o $@ $^
+	$(CC) $(CFLAGS) -o $@ $^ -static
 
 %.o: %.cc
 	$(CC) $(CFLAGS) -c $< -o $@
