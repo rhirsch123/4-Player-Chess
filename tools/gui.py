@@ -14,6 +14,8 @@ except ImportError:
 BOARD_SIZE = 14
 CELL_SIZE = 48
 HIDDEN_COLOR = "#dfe3e8"
+MARGIN = 24
+COORD_COLOR = "#555555"
 
 START_FEN = (
     "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-"
@@ -175,8 +177,8 @@ class ChessGui:
         board_height = BOARD_SIZE * CELL_SIZE
         self.canvas = tk.Canvas(
             outer,
-            width=board_width,
-            height=board_height,
+            width=board_width + 2 * MARGIN,
+            height=board_height + 2 * MARGIN,
             background=HIDDEN_COLOR,
             highlightthickness=1,
             highlightbackground="#7f8c8d",
@@ -184,7 +186,7 @@ class ChessGui:
         self.canvas.grid(row=0, column=0, rowspan=6)
         self.canvas.bind("<Button-1>", self.on_board_click)
 
-        controls = ttk.Frame(outer, width=280, height=board_height)
+        controls = ttk.Frame(outer, width=280, height=board_height + 2 * MARGIN)
         controls.grid(row=0, column=1, sticky="nsew", padx=(12, 0))
         controls.grid_propagate(False)
 
@@ -321,8 +323,8 @@ class ChessGui:
         self.draw_board()
 
     def on_board_click(self, event: tk.Event) -> None:
-        col = event.x // CELL_SIZE
-        row = event.y // CELL_SIZE
+        col = (event.x - MARGIN) // CELL_SIZE
+        row = (event.y - MARGIN) // CELL_SIZE
         if not valid_square(row, col):
             self.selected = None
             self.status_var.set("That square is outside the playable board.")
@@ -553,8 +555,8 @@ class ChessGui:
 
         for row in range(BOARD_SIZE):
             for col in range(BOARD_SIZE):
-                x1 = col * CELL_SIZE
-                y1 = row * CELL_SIZE
+                x1 = MARGIN + col * CELL_SIZE
+                y1 = MARGIN + row * CELL_SIZE
                 x2 = x1 + CELL_SIZE
                 y2 = y1 + CELL_SIZE
 
@@ -581,14 +583,32 @@ class ChessGui:
 
                 piece = self.board.get((row, col))
                 if piece:
-                    symbol = PIECE_TEXT[piece[1]]
                     self.canvas.create_text(
                         x1 + CELL_SIZE // 2,
                         y1 + CELL_SIZE // 2,
-                        text=symbol,
+                        text=PIECE_TEXT[piece[1]],
                         fill=PIECE_COLOR[piece[0]],
                         font=("Segoe UI Symbol", 30),
                     )
+
+        self.draw_coordinates()
+
+    def draw_coordinates(self) -> None:
+        font = ("TkDefaultFont", 10, "bold")
+        far_edge = MARGIN + BOARD_SIZE * CELL_SIZE + MARGIN // 2
+        near_edge = MARGIN // 2
+
+        for col in range(BOARD_SIZE):
+            x = MARGIN + col * CELL_SIZE + CELL_SIZE // 2
+            label = chr(ord("a") + col)
+            self.canvas.create_text(x, near_edge, text=label, fill=COORD_COLOR, font=font)
+            self.canvas.create_text(x, far_edge, text=label, fill=COORD_COLOR, font=font)
+
+        for row in range(BOARD_SIZE):
+            y = MARGIN + row * CELL_SIZE + CELL_SIZE // 2
+            label = str(BOARD_SIZE - row)
+            self.canvas.create_text(near_edge, y, text=label, fill=COORD_COLOR, font=font)
+            self.canvas.create_text(far_edge, y, text=label, fill=COORD_COLOR, font=font)
 
 
 def main() -> None:
