@@ -1,3 +1,4 @@
+#include <cstring>
 #include "position.h"
 
 void Position::set_fen(std::string fen) {
@@ -66,6 +67,8 @@ void Position::set_fen(std::string fen) {
     std::memset(state->board, 0, sizeof(state->board));
     std::memset(state->material, 0, sizeof(state->material));
     state->castle_rights = 0;
+    state->en_passant_square = -1;
+    state->en_passant_pawn_square = -1;
 
     switch (fields[0][0]) {
         case 'R': turn = RED;    break;
@@ -232,11 +235,21 @@ void Position::make_move(Move move) {
     const int piece = state->board[from];
     const int color = get_color(piece);
     const int piece_type = get_piece_type(piece);
+    const int previous_en_passant_square = state->en_passant_square;
+    const int previous_en_passant_pawn_square = state->en_passant_pawn_square;
+    state->en_passant_square = -1;
+    state->en_passant_pawn_square = -1;
 
     static constexpr int king_home[4] = { 189, 84, 6, 111 };
 
     int captured = state->board[to];
     int capture_square = to;
+    if (piece_type == PAWN && !captured &&
+        to == previous_en_passant_square &&
+        valid_square(previous_en_passant_pawn_square)) {
+        capture_square = previous_en_passant_pawn_square;
+        captured = state->board[capture_square];
+    }
 
     if (captured) {
         int enemy = get_color(captured);
@@ -244,6 +257,9 @@ void Position::make_move(Move move) {
     }
 
     state->board[from] = 0;
+    if (capture_square != to) {
+        state->board[capture_square] = 0;
+    }
     state->board[to] = piece;
 
     if (piece_type == KING) {
@@ -278,6 +294,12 @@ void Position::make_move(Move move) {
         if (promoted) {
             state->board[to] = color * 6 + promoted + 1;
             state->material[color] += piece_values[promoted] - piece_values[PAWN];
+        }
+
+        int pawn_step = row_dirs[color] * 14 + col_dirs[color];
+        if (to == from + 2 * pawn_step) {
+            state->en_passant_square = from + pawn_step;
+            state->en_passant_pawn_square = to;
         }
     }
 

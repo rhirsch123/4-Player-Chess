@@ -19,6 +19,8 @@ struct PositionState {
     int king_squares[4];
     int material[4];
     int fifty_move_count;
+    int en_passant_square;
+    int en_passant_pawn_square;
 };
 
 

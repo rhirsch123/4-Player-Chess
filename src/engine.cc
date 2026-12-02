@@ -617,14 +617,12 @@ Move Engine::get_move(Position& position, SearchInfo info) {
     }
     max_depth = std::max(1, std::min(max_depth, MAX_DEPTH));
 
-    int completed_depth = 0;
     for (int depth = 1; depth <= max_depth; depth++) {
         float score = negamax(position, depth, 0, -INF, INF);
         if (stop_search) {
             break;
         }
         completed_move = principal_move;
-        completed_depth = depth;
 
         std::cout << "info depth " << depth << " score ";
         constexpr float mate_threshold = static_cast<float>(MATE_SCORE - MAX_DEPTH);
