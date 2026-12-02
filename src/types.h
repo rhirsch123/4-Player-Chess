@@ -155,4 +155,18 @@ static constexpr int move_offsets[6][8] = {
     { -15, -14, -13, -1, 1, 13, 14, 15 }    // king
 };
 
+
+
+enum DirtyType {
+    ADD_SUB,
+    ADD_SUB_SUB,
+    ADD_ADD_SUB_SUB
+};
+
+struct DirtyPieces {
+    int sub[2];
+    int add[2];
+    DirtyType type;
+};
+
 #endif
