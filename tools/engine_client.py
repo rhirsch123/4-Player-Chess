@@ -1,7 +1,13 @@
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Iterable, Optional
+
+
+MAX_SEARCH_DEPTH = 64
+MAX_SEARCH_RESPONSE_LINES = 100
+UCI_MOVE_PATTERN = re.compile(r"(?:[a-n](?:1[0-4]|[1-9])){2}[nbrq]?")
 
 
 class EngineClientError(RuntimeError):
@@ -131,6 +137,40 @@ class EngineClient:
             raise EngineClientError(
                 "Expected an integer perft result, received: " + repr(response)
             ) from exc
+
+    def search(self, depth: int) -> str:
+        if (
+            isinstance(depth, bool)
+            or not isinstance(depth, int)
+            or not 1 <= depth <= MAX_SEARCH_DEPTH
+        ):
+            raise EngineClientError(
+                "Search depth must be an integer from 1 to %d." % MAX_SEARCH_DEPTH
+            )
+
+        self._send("go depth " + str(depth))
+        for _ in range(MAX_SEARCH_RESPONSE_LINES):
+            response = self._read_response_line(timeout_lines=1)
+            if not response.startswith("bestmove"):
+                continue
+
+            fields = response.split()
+            if len(fields) != 2 or fields[0] != "bestmove":
+                raise EngineClientError(
+                    "Malformed engine bestmove response: " + repr(response)
+                )
+
+            move = fields[1]
+            if move == "0000":
+                raise EngineClientError("Engine reported no legal move (bestmove 0000).")
+            if not UCI_MOVE_PATTERN.fullmatch(move):
+                raise EngineClientError("Engine returned an invalid bestmove: " + repr(move))
+            return move
+
+        raise EngineClientError(
+            "Engine did not return bestmove within %d output lines."
+            % MAX_SEARCH_RESPONSE_LINES
+        )
 
     def get_fen(self) -> str:
         self._send("getfen")
