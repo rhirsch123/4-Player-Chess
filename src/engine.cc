@@ -252,7 +252,7 @@ float Engine::evaluation_v3(Position& position) {
                     int dir_r[4] = {-1, 1, -1, 1};
                     int dir_c[4] = {-1, 1, 1, -1};
                     for (int i = 0; i < 4; i++) {
-                        if (position.valid_square(r + dir_r[i], c + dir_c[i]) && get_piece_type(position.state->board[get_square_index(r, c)]) == PAWN &&
+                        if (position.valid_square(r + dir_r[i], c + dir_c[i]) && get_piece_type(position.state->board[get_square_index(r + dir_r[i], c + dir_c[i])]) == PAWN &&
                             (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
                                 knight_material_adj += 100.0;
                             }
@@ -448,7 +448,7 @@ float Engine::evaluation_v4(Position& position) {
                     int dir_r[4] = {-1, 1, -1, 1};
                     int dir_c[4] = {-1, 1, 1, -1};
                     for (int i = 0; i < 4; i++) {
-                        if (position.valid_square(r + dir_r[i], c + dir_c[i]) && get_piece_type(position.state->board[get_square_index(r, c)]) == PAWN &&
+                        if (position.valid_square(r + dir_r[i], c + dir_c[i]) && get_piece_type(position.state->board[get_square_index(r + dir_r[i], c + dir_c[i])]) == PAWN &&
                             (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
                                 knight_material_adj += 100.0;
                             }
