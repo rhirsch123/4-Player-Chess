@@ -149,6 +149,23 @@ def legal_moves_between(source: Square, destination: Square, moves: set[str]) ->
     ]
 
 
+def game_status_message(status: str, turn_code: str) -> Optional[str]:
+    player_names = {"R": "Red", "B": "Blue", "Y": "Yellow", "G": "Green"}
+    if status == "checkmate":
+        winning_team = (
+            "Blue and Green" if turn_code in {"R", "Y"} else "Red and Yellow"
+        )
+        return (
+            "Checkmate! %s is checkmated. %s win."
+            % (player_names[turn_code], winning_team)
+        )
+    if status == "stalemate":
+        return "Draw by stalemate: %s has no legal moves." % player_names[turn_code]
+    if status == "check":
+        return "Check! %s is in check." % player_names[turn_code]
+    return None
+
+
 class ChessGui:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
@@ -164,6 +181,7 @@ class ChessGui:
         self.base_fen = START_FEN
         self.current_turn = "R"
         self.highlighted_destinations: set[Square] = set()
+        self.game_over = False
 
         self._build_layout()
         self.load_fen(START_FEN)
@@ -273,13 +291,10 @@ class ChessGui:
         self.move_history.clear()
         self.legal_moves.clear()
         self.highlighted_destinations.clear()
+        self.game_over = False
         if self.engine.process and self.engine.process.poll() is None:
             try:
-                self.engine.set_position(fen=fen)
-                self.legal_moves = set(self.engine.legal_moves())
-                self.status_var.set(
-                    "%d legal moves available." % len(self.legal_moves)
-                )
+                self.sync_engine_state()
             except EngineClientError as exc:
                 messagebox.showerror("Engine error", str(exc))
         self.draw_board()
@@ -299,10 +314,21 @@ class ChessGui:
         self.current_turn = turn_code
         self.turn_label.configure(text=turn_names[turn_code])
         self.legal_moves = set(self.engine.legal_moves())
-        self.status_var.set(
-            "%s to move: %d legal moves."
-            % (turn_names[turn_code], len(self.legal_moves))
-        )
+        status = self.engine.game_status()
+        self.game_over = status in {"checkmate", "stalemate"}
+        message = game_status_message(status, turn_code)
+        if status == "check":
+            self.status_var.set(
+                "%s to move: %d legal moves. %s"
+                % (turn_names[turn_code], len(self.legal_moves), message)
+            )
+        elif message:
+            self.status_var.set(message)
+        else:
+            self.status_var.set(
+                "%s to move: %d legal moves."
+                % (turn_names[turn_code], len(self.legal_moves))
+            )
 
     def sync_board_from_fen(self, fen: str) -> None:
         try:
@@ -323,6 +349,9 @@ class ChessGui:
         self.draw_board()
 
     def on_board_click(self, event: tk.Event) -> None:
+        if self.game_over:
+            return
+
         col = (event.x - MARGIN) // CELL_SIZE
         row = (event.y - MARGIN) // CELL_SIZE
         if not valid_square(row, col):
@@ -415,6 +444,10 @@ class ChessGui:
         self.apply_local_move(move_text)
 
     def apply_local_move(self, move_text: str) -> None:
+        if self.game_over:
+            self.status_var.set("The game is over. Reset or load a position to play again.")
+            return
+
         parsed_move = parse_uci_move(move_text)
         if parsed_move is None:
             messagebox.showerror("Invalid move", "Enter a valid UCI move such as g13g12.")
@@ -522,7 +555,6 @@ class ChessGui:
             self.base_fen = fen
             self.sync_engine_state()
             self.engine_status_var.set("Engine: connected")
-            self.status_var.set("Engine connected and position synchronized.")
         except EngineClientError as exc:
             self.engine_status_var.set("Engine: unavailable")
             messagebox.showerror("Engine error", str(exc))

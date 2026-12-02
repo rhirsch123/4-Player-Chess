@@ -145,8 +145,18 @@ class EngineClient:
 
     def legal_moves(self) -> list[str]:
         self._send("legalmoves")
-        response = self._read_response_line(timeout_lines=100)
+        response = self._read_response_line(timeout_lines=100, allow_empty=True)
         return response.split() if response else []
+
+    def game_status(self) -> str:
+        self._send("gamestatus")
+        response = self._read_response_line(timeout_lines=20)
+        if response not in {"ongoing", "check", "checkmate", "stalemate"}:
+            raise EngineClientError(
+                "Expected ongoing, check, checkmate, or stalemate; received: "
+                + repr(response)
+            )
+        return response
 
     def _send(self, command: str) -> None:
         if not self.process or not self.process.stdin:
@@ -176,7 +186,7 @@ class EngineClient:
             raise EngineClientError(detail) from exc
         self.log.append("> " + command)
 
-    def _read_response_line(self, timeout_lines: int) -> str:
+    def _read_response_line(self, timeout_lines: int, allow_empty: bool = False) -> str:
         if not self.process or not self.process.stdout:
             raise EngineClientError("Engine output is unavailable.")
 
@@ -185,7 +195,7 @@ class EngineClient:
             if line == "":
                 raise EngineClientError("Engine closed its output unexpectedly.")
             line = line.strip()
-            if not line:
+            if not line and not allow_empty:
                 continue
             self.log.append("< " + line)
             return line

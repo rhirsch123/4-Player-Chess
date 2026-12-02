@@ -106,6 +106,17 @@ int main(int argc, char* argv[]) {
             }
             printf("\n");
             fflush(stdout);
+        } else if (line == "gamestatus") {
+            MoveList moves;
+            get_legal_moves(position, &moves);
+            if (moves.size > 0) {
+                printf(position.in_check(position.turn) ? "check\n" : "ongoing\n");
+            } else if (position.in_check(position.turn)) {
+                printf("checkmate\n");
+            } else {
+                printf("stalemate\n");
+            }
+            fflush(stdout);
         } else if (line == "board") {
             printf("%s\n", board_to_fen4(position).c_str());
             fflush(stdout);
