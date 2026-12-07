@@ -193,4 +193,12 @@ static constexpr int move_offsets[6][8] = {
     { -17, -16, -15, -1, 1, 15, 16, 17 }    // king
 };
 
+// indexed by color, offsets from a pawn's square to the two diagonal squares it attacks
+static constexpr int pawn_attack_offsets[4][2] = {
+    { -17, -15 }, // red: up
+    { -15,  17 }, // blue: right
+    {  15,  17 }, // yellow: down
+    { -17,  15 }  // green: left
+};
+
 #endif

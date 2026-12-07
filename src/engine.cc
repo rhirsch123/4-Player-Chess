@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "types.h"
 #include <cmath>
 #include <algorithm>
 #include <iostream>
@@ -248,14 +249,18 @@ float Engine::evaluation_v3(Position& position) {
                 if (total_pawns == 0) {
                     knight_material_adj -= 100.0;
                 } else {
-                    // knight defended by a pawn
-                    int dir_r[4] = {-1, 1, -1, 1};
-                    int dir_c[4] = {-1, 1, 1, -1};
-                    for (int i = 0; i < 4; i++) {
-                        if (position.valid_square(r + dir_r[i], c + dir_c[i]) && get_piece_type(position.state->board[get_square_index(r + dir_r[i], c + dir_c[i])]) == PAWN &&
-                            (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
+                    int color = get_color(position.state->board[get_square_index(r, c)]);
+
+                    for (int color_offset = 0; color_offset <= 2; color_offset += 2) {
+                        for (int attack_i = 0; attack_i < 2; attack_i++) {
+                            int current_color = (color + color_offset) % 4;
+                            // go backwards from knight to possible pawn square
+                            int index = get_square_index(r, c) - pawn_attack_offsets[current_color][attack_i];
+
+                            if (position.valid_square(index) && get_piece_type(position.piece_on(index)) == PAWN && get_color(position.piece_on(index)) == current_color) {
                                 knight_material_adj += 100.0;
                             }
+                        }
                     }
                 }
             }
@@ -307,7 +312,7 @@ float Engine::evaluation_v3(Position& position) {
     float w_king = 2.0;
     float w_center = 0.75;
 
-    int res = w_material * (our_material - their_material) + w_legal_moves * legal_move_score +
+    float res = w_material * (our_material - their_material) + w_legal_moves * legal_move_score +
               w_castle * castle_score - w_pawn * pawn_penalty - w_king * king_safety +
               w_material * (knight_material_adj + rook_material_adj) + w_center * center_score;
 
@@ -444,14 +449,18 @@ float Engine::evaluation_v4(Position& position) {
                 if (total_pawns == 0) {
                     knight_material_adj -= 100.0;
                 } else {
-                    // knight defended by a pawn
-                    int dir_r[4] = {-1, 1, -1, 1};
-                    int dir_c[4] = {-1, 1, 1, -1};
-                    for (int i = 0; i < 4; i++) {
-                        if (position.valid_square(r + dir_r[i], c + dir_c[i]) && get_piece_type(position.state->board[get_square_index(r + dir_r[i], c + dir_c[i])]) == PAWN &&
-                            (get_color(position.state->board[get_square_index(r, c)]) == turn || get_color(position.state->board[get_square_index(r, c)]) == ((turn + 2) % 4))) {
+                    int color = get_color(position.state->board[get_square_index(r, c)]);
+
+                    for (int color_offset = 0; color_offset <= 2; color_offset += 2) {
+                        for (int attack_i = 0; attack_i < 2; attack_i++) {
+                            int current_color = (color + color_offset) % 4;
+                            // go backwards from knight to possible pawn square
+                            int index = get_square_index(r, c) - pawn_attack_offsets[current_color][attack_i];
+
+                            if (position.valid_square(index) && get_piece_type(position.piece_on(index)) == PAWN && get_color(position.piece_on(index)) == current_color) {
                                 knight_material_adj += 100.0;
                             }
+                        }
                     }
                 }
             }
