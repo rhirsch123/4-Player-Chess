@@ -1,7 +1,7 @@
 CC = g++
 CFLAGS = -std=c++17 -O3 -flto -funroll-loops -march=native
 
-SRCS = position.cc engine.cc movegen.cc
+SRCS = position.cc engine.cc movegen.cc eval.cc
 OBJS = $(SRCS:.cc=.o)
 
 TARGETS = uci
