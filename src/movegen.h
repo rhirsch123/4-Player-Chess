@@ -26,6 +26,7 @@ struct MoveList {
 };
 
 void get_legal_moves(Position& position, MoveList* move_list);
+void get_legal_moves_for_square(Position& position, MoveList* move_list, int from_index);
 uint64_t perft(Position& position, int depth);
 
 #endif
